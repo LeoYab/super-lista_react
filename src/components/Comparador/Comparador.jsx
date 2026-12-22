@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { useProductsContext } from '../../context/ProductsContext';
 import { showErrorAlert, showSuccessToast } from '../../Notifications/NotificationsServices';
-import { ArrowLeft, RefreshCw, ChevronDown } from 'lucide-react';
+import { ArrowLeft, RefreshCw, ChevronDown, MapPin } from 'lucide-react';
 import Button from '../Buttons/Button';
 import './Comparador.css';
 import { getDistanceKm } from '../../utils/geo';
@@ -259,36 +259,35 @@ const Comparador = () => {
 
   // Optional: Apply the prices of the winner supermarket to the user list
   const handleApplyPrices = async (supermarketResult) => {
-    try {
-      let count = 0;
-      await Promise.all(
-        supermarketResult.matches.map(async (match) => {
-          if (match.found && match.userProduct.firebaseId) {
-            const updatedProduct = {
-              nombre: match.userProduct.nombre,
-              valor: match.price.toString(),
-              cantidad: match.userProduct.cantidad.toString(),
-              category: match.userProduct.category,
-              icon: match.userProduct.icon,
-              precio_original: match.matchedProduct.precio || null,
-              promo_leyenda: match.matchedProduct.promo1_leyenda || null,
-              supermercado: supermarketResult.brandName,
-            };
-            await editProduct(match.userProduct.firebaseId, updatedProduct);
-            count++;
-          }
-        })
-      );
-      showSuccessToast(`¡Se aplicaron los precios de ${supermarketResult.brandName} a ${count} productos!`);
-    } catch (err) {
-      console.error("Error al actualizar precios:", err);
-      showErrorAlert('Error', 'No se pudieron actualizar todos los precios.');
+    const matches = supermarketResult.matches.filter((match) => match.found && match.userProduct.firebaseId);
+    const outcomes = await Promise.allSettled(
+      matches.map((match) => editProduct(match.userProduct.firebaseId, {
+        nombre: match.userProduct.nombre,
+        valor: match.price.toString(),
+        cantidad: match.userProduct.cantidad.toString(),
+        category: match.userProduct.category,
+        icon: match.userProduct.icon,
+        precio_original: match.matchedProduct.precio || null,
+        promo_leyenda: match.matchedProduct.promo1_leyenda || null,
+        supermercado: supermarketResult.brandName,
+      }, { silent: true }))
+    );
+
+    const failed = outcomes.filter((o) => o.status === 'rejected');
+    if (failed.length > 0) {
+      console.error('Error al actualizar precios:', failed.map((o) => o.reason));
+      showErrorAlert('Faltaron precios por actualizar', `No se pudieron actualizar ${failed.length} de ${matches.length} productos. Intentá de nuevo.`);
+      return;
     }
+    showSuccessToast(`Aplicaste los precios de ${supermarketResult.brandName} a ${matches.length} producto${matches.length === 1 ? '' : 's'}`);
   };
 
   const toggleDetails = (brandId) => {
     setExpandedSuper(expandedSuper === brandId ? null : brandId);
   };
+
+  // Results are ranked by products found, so the first one tells for all.
+  const hasAnyPrice = Boolean(results?.[0]?.itemsFoundCount > 0);
 
   const getRankBadgeContent = (idx) => {
     if (idx === 0) return '🥇';
@@ -306,38 +305,23 @@ const Comparador = () => {
 
   return (
     <div className="comparador-container">
-      <div className="comparador-header" style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '20px' }}>
+      <div className="page-header">
         <Button
           onClick={() => navigate('/')}
           variant="secondary"
           className="back-button-circle"
-          title="Volver a Mi Lista"
-          style={{
-            minWidth: '42px',
-            width: '42px',
-            height: '42px',
-            padding: 0,
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            boxShadow: 'none',
-            border: '1px solid var(--border-color)'
-          }}
+          title="Volver a mi lista"
         >
           <ArrowLeft size={20} strokeWidth={2.5} />
         </Button>
-        <h2 style={{ margin: 0, fontSize: '1.8rem', textAlign: 'left' }}>
-          Comparador
-        </h2>
+        <h2>Comparador</h2>
       </div>
 
       <div className={`gps-status-card gps-state-${gpsState}`}>
         <span className="gps-indicator-dot"></span>
-        <span className="gps-icon">📍</span>
-        <p>{gpsStatus}</p>
-        <button className="gps-reload-btn" onClick={findClosestBranches}>
+        <MapPin size={16} aria-hidden="true" className="gps-icon" />
+        <p role="status">{gpsStatus}</p>
+        <button type="button" className="gps-reload-btn" onClick={findClosestBranches} disabled={gpsState === 'loading'}>
           <RefreshCw size={14} strokeWidth={2.5} />
           Actualizar
         </button>
@@ -347,7 +331,7 @@ const Comparador = () => {
       <div className="list-comparison-wrapper">
         <div className="card list-card">
           <div className="card-header-with-count">
-            <h3>Mi Lista de Compras</h3>
+            <h3>Mi lista de compras</h3>
             <span className="items-count-badge">{products.length}</span>
           </div>
           
@@ -355,8 +339,8 @@ const Comparador = () => {
             <div className="empty-list-placeholder">
               <div className="placeholder-icon">🛒</div>
               <p>Tu lista está vacía.</p>
-              <p className="placeholder-subtext">Agregá productos en Mi Lista y acá vas a ver enseguida en qué supermercado te conviene comprar.</p>
-              <Button onClick={() => navigate('/')} variant="primary">Ir a Mi Lista</Button>
+              <p className="placeholder-subtext">Agregá productos y acá vas a ver enseguida en qué supermercado te conviene comprar.</p>
+              <Button onClick={() => navigate('/')} variant="primary">Ir a mi lista</Button>
             </div>
           ) : (
             <>
@@ -379,7 +363,7 @@ const Comparador = () => {
 
         {/* Loading and Results panel */}
         <div className="card results-card">
-          <h3>Resultados de Búsqueda</h3>
+          <h3>Resultados</h3>
 
           {loading && (
             <div className="loader-section">
@@ -394,7 +378,7 @@ const Comparador = () => {
                   const isFailed = status.startsWith('Error');
                   return (
                     <div key={brand} className={`loader-step ${isCompleted ? 'completed' : isFailed ? 'failed' : 'loading'}`}>
-                      <span className="brand-name">{brand}</span>
+                      <span className="brand-name">{closestBranches[brand]?.brandName || brand}</span>
                       <span className="step-status">
                         {isCompleted ? (
                           <span className="status-badge success">✓ Listo</span>
@@ -422,9 +406,17 @@ const Comparador = () => {
             </div>
           )}
 
-          {!loading && results && (
+          {!loading && results && !hasAnyPrice && (
+            <div className="empty-results-placeholder" role="status">
+              <p>No encontramos precios para tu lista</p>
+              <p className="placeholder-subtext">Puede que las tiendas no estén respondiendo. Probá de nuevo en unos minutos.</p>
+              <Button onClick={handleCompare} variant="secondary">Reintentar</Button>
+            </div>
+          )}
+
+          {!loading && hasAnyPrice && (
             <div className="results-wrapper">
-              {results[0] && results[0].totalCost !== Infinity && results[0].itemsFoundCount > 0 && (() => {
+              {(() => {
                 // Savings only against stores that found as many products as the winner.
                 const comparable = results.filter((r) => r.totalCost !== Infinity && r.itemsFoundCount === results[0].itemsFoundCount);
                 const mostExpensive = comparable[comparable.length - 1];
@@ -456,8 +448,9 @@ const Comparador = () => {
 
               <div className="supermarket-rank-list">
                 {results.map((res, index) => {
-                  const isWinner = index === 0 && res.totalCost !== Infinity;
-                  const isLoadFailed = res.totalCost === Infinity;
+                  // Without a single price there is nothing to rank.
+                  const isLoadFailed = res.totalCost === Infinity || res.itemsFoundCount === 0;
+                  const isWinner = index === 0;
                   const hasDetails = expandedSuper === res.brandId;
                   const ratio = res.totalItemsCount > 0 ? (res.itemsFoundCount / res.totalItemsCount) : 0;
                   
@@ -469,33 +462,37 @@ const Comparador = () => {
                     <div
                       key={res.brandId}
                       className={`supermarket-rank-card ${isWinner ? 'is-winner' : ''} ${hasDetails ? 'is-expanded' : ''}`}
-                      onClick={() => toggleDetails(res.brandId)}
                     >
-                      <div className="supermarket-rank-header">
-                        <div className="super-logo-title-group">
-                          <span className={`rank-badge ${getRankClass(index)}`}>
-                            {getRankBadgeContent(index)}
+                      <button
+                        type="button"
+                        className="supermarket-rank-header"
+                        aria-expanded={hasDetails}
+                        onClick={() => toggleDetails(res.brandId)}
+                      >
+                        <span className="super-logo-title-group">
+                          <span className={`rank-badge ${isLoadFailed ? 'rank-default' : getRankClass(index)}`}>
+                            {isLoadFailed ? '–' : getRankBadgeContent(index)}
                           </span>
                           <img
-                            src={`logo_super/logo_${res.brandId}.png`}
-                            alt={res.brandName}
+                            src={`/logo_super/logo_${res.brandId}.png`}
+                            alt=""
                             className="supermarket-rank-logo"
                             onError={(e) => { e.target.style.display = 'none'; }}
                           />
-                          <div className="super-info-labels">
+                          <span className="super-info-labels">
                             <span className="supermarket-rank-name">{res.brandName}</span>
                             {res.branchInfo && (
-                              <p className="supermarket-rank-branch">
+                              <span className="supermarket-rank-branch">
                                 {res.branchInfo.nombre_sucursal || `Suc. ${res.branchInfo.id_sucursal || res.branchInfo.id}`}
                                 {res.branchInfo.distance && ` • ${res.branchInfo.distance.toFixed(1)} km`}
-                              </p>
+                              </span>
                             )}
-                          </div>
-                        </div>
+                          </span>
+                        </span>
 
-                        <div className="supermarket-rank-pricing">
+                        <span className="supermarket-rank-pricing">
                           <span className="supermarket-rank-total">
-                            {isLoadFailed ? 'Error de Carga' : res.totalCost.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
+                            {isLoadFailed ? 'Sin precios' : res.totalCost.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
                           </span>
                           <span className={`supermarket-rank-found-ratio ${ratioClass}`}>
                             {res.itemsFoundCount}/{res.totalItemsCount}
@@ -503,11 +500,11 @@ const Comparador = () => {
                           <span className="expand-chevron-icon">
                             <ChevronDown size={16} strokeWidth={2.5} />
                           </span>
-                        </div>
-                      </div>
+                        </span>
+                      </button>
 
                       {hasDetails && !isLoadFailed && (
-                        <div className="supermarket-rank-details" onClick={(e) => e.stopPropagation()}>
+                        <div className="supermarket-rank-details">
                           <div className="details-header-row">
                             <span>Producto de tu lista</span>
                             <span className="text-right">Mejor coincidencia / Subtotal</span>
@@ -552,12 +549,12 @@ const Comparador = () => {
                                       </div>
                                       {match.matchedProduct.promo1_leyenda && (
                                         <span className="promo-badge-tag" title={match.matchedProduct.promo1_leyenda}>
-                                          🏷️ {match.matchedProduct.promo1_leyenda}
+                                          {match.matchedProduct.promo1_leyenda}
                                         </span>
                                       )}
                                     </div>
                                   ) : (
-                                    <span className="details-product-notfound">No Encontrado</span>
+                                    <span className="details-product-notfound">No encontrado</span>
                                   )}
                                 </div>
                               </div>
@@ -567,11 +564,12 @@ const Comparador = () => {
                           <div className="apply-prices-btn-wrapper">
                             <Button
                               onClick={() => handleApplyPrices(res)}
+                              disabled={res.itemsFoundCount === 0}
                               variant="secondary"
                               size="small"
                               className="apply-prices-btn"
                             >
-                              ✍️ Aplicar precios a mi lista
+                              Aplicar precios a mi lista
                             </Button>
                           </div>
                         </div>

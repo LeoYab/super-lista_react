@@ -7,6 +7,12 @@ node_modules
 .env.local
 .env.*.local
 
+# Secrets and local tooling
+scripts/serviceAccountKey.json
+*firebase-adminsdk*.json
+.git
+.claude
+
 # Log files
 npm-debug.log*
 

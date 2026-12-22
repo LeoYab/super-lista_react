@@ -7,7 +7,7 @@
   width: 100%;
 }
 
-.no-products-message {
+.empty-list-message {
   border: 2px dashed var(--border-color);
   border-radius: var(--border-radius-lg);
   background-color: var(--glass-bg-soft);
@@ -26,7 +26,7 @@
     gap: var(--spacing-sm);
   }
 
-  .no-products-message {
+  .empty-list-message {
     margin: var(--spacing-md) 0;
     padding: var(--spacing-lg);
   }

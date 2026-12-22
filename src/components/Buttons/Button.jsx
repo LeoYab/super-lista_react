@@ -11,7 +11,7 @@ const Button = ({
   disabled = false,
   type = 'button',
   className = '',
-  title = '',
+  title,
   ...rest
 }) => {
   const classNames = `btn btn-${variant} btn-${size} ${className}`;

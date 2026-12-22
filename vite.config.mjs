@@ -13,6 +13,10 @@ const PROXY_TARGETS = {
   vea: 'https://www.vea.com.ar',
 };
 
+// Solo se deja pasar la búsqueda de productos: exponer el sitio entero haría
+// que el HTML/JS de una tienda corriera en este mismo origen.
+const SEARCH_PATH = '/api/catalog_system/pub/products/search';
+
 const proxy = Object.fromEntries(
   Object.entries(PROXY_TARGETS).map(([brand, target]) => [
     `/proxy-api/${brand}`,
@@ -21,6 +25,15 @@ const proxy = Object.fromEntries(
       changeOrigin: true,
       secure: true,
       rewrite: (path) => path.replace(`/proxy-api/${brand}`, ''),
+      bypass: (req, res) => {
+        const [path] = req.url.split('?');
+        if (req.method === 'GET' && path === `/proxy-api/${brand}${SEARCH_PATH}`) {
+          delete req.headers.cookie;
+          return undefined;
+        }
+        // Con `false`, Vite responde 404.
+        return false;
+      },
     },
   ])
 );

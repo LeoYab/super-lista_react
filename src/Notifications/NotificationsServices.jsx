@@ -1,61 +1,97 @@
 // src/Notifications/NotificationsServices.js
+//
+// SECURITY: SweetAlert2 renders `title` and `html` as HTML. List names are
+// typed by the user and product names come from third-party store APIs, so
+// anything dynamic must go through `titleText`, `text` or textContent.
 import Swal from 'sweetalert2';
 
+// Same buttons as the rest of the app (Button.css) instead of SweetAlert2's.
+const buttonClass = (variant) => `btn btn-${variant} btn-medium`;
+
+const Dialog = Swal.mixin({
+  buttonsStyling: false,
+  reverseButtons: true,
+  customClass: {
+    confirmButton: buttonClass('primary'),
+    cancelButton: buttonClass('secondary'),
+  },
+});
+
+const Toast = Swal.mixin({
+  toast: true,
+  position: 'top',
+  showConfirmButton: false,
+  timer: 2200,
+  timerProgressBar: true,
+  didOpen: (popup) => {
+    popup.addEventListener('mouseenter', Swal.stopTimer);
+    popup.addEventListener('mouseleave', Swal.resumeTimer);
+  },
+});
+
 /**
- * Muestra una notificación de éxito tipo 'toast' que desaparece automáticamente.
- * Ideal para confirmaciones rápidas (ej: "Producto añadido").
- * @param {string} title - El título del mensaje de éxito.
+ * Notificación breve de éxito que desaparece sola.
+ * @param {string} message - Se muestra como texto plano, nunca como HTML.
  */
-export const showSuccessToast = (htmlTitle) => {
-  Swal.fire({
-    title: htmlTitle,
-    icon: 'success',
-    showConfirmButton: false,
-    timer: 1500,
-    toast: true,
-    position: 'top-end',
-    customClass: {
-      popup: 'swal2-toast-popup' // Opcional: para estilos específicos si es necesario
-    }
-  });
+export const showSuccessToast = (message) => {
+  Toast.fire({ icon: 'success', iconColor: 'var(--primary-color)', titleText: message });
 };
 
 /**
- * Muestra una alerta de éxito estándar con un botón de confirmación.
- * @param {string} title - El título de la alerta.
- * @param {string} [text=''] - El texto descriptivo (opcional).
+ * Avisa en qué supermercado está el usuario, con el logo si hay uno.
+ * @param {object} options
+ * @param {string} options.name - Nombre del supermercado.
+ * @param {string|null} [options.logoUrl] - Ruta del logo.
+ */
+export const showLocationToast = ({ name, logoUrl }) => {
+  const content = document.createElement('span');
+  content.className = 'location-toast';
+  content.append('Estás en');
+  if (logoUrl) {
+    const logo = document.createElement('img');
+    logo.src = logoUrl;
+    logo.alt = name;
+    content.append(logo);
+  } else {
+    const label = document.createElement('strong');
+    label.textContent = name;
+    content.append(label);
+  }
+  Toast.fire({ icon: 'success', iconColor: 'var(--primary-color)', title: content });
+};
+
+/**
+ * Alerta de éxito con botón de confirmación.
  */
 export const showSuccessAlert = (title, text = '') => {
-  Swal.fire({
-    title: title,
-    text: text,
+  Dialog.fire({
+    titleText: title,
+    text,
     icon: 'success',
-    confirmButtonText: 'Ok'
+    iconColor: 'var(--primary-color)',
+    confirmButtonText: 'Listo',
   });
 };
 
 /**
- * Muestra una alerta de error estándar.
- * @param {string} title - El título de la alerta de error.
- * @param {string} [text=''] - El texto descriptivo (opcional).
+ * Alerta de error.
+ * @param {string} title - Qué salió mal, en pocas palabras.
+ * @param {string} [text] - Detalle o qué puede hacer el usuario.
  */
 export const showErrorAlert = (title, text = '') => {
-  Swal.fire({
-    title: 'Error',
-    text: text || 'Ha ocurrido un error inesperado.',
+  Dialog.fire({
+    titleText: title || 'Algo salió mal',
+    text,
     icon: 'error',
-    confirmButtonText: 'Entendido'
+    iconColor: 'var(--danger-color)',
+    confirmButtonText: 'Entendido',
   });
 };
 
 /**
- * Muestra una alerta de confirmación con opciones de "Sí" y "Cancelar".
- * @param {object} options - Objeto con opciones para la alerta.
- * @param {string} options.title - El título de la alerta de confirmación.
- * @param {string} options.text - El texto descriptivo de la alerta.
- * @param {string} [options.confirmButtonText='Sí'] - Texto del botón de confirmación.
- * @param {string} [options.cancelButtonText='Cancelar'] - Texto del botón de cancelar.
- * @returns {Promise<boolean>} Resuelve a `true` si el usuario confirma, `false` si cancela.
+ * Pide confirmación antes de una acción destructiva. El foco arranca en
+ * "Cancelar" para que un Enter accidental no borre nada.
+ * @returns {Promise<boolean>} `true` si el usuario confirma.
  */
 export const showConfirmAlert = async ({
   title,
@@ -63,54 +99,49 @@ export const showConfirmAlert = async ({
   confirmButtonText = 'Sí',
   cancelButtonText = 'Cancelar'
 }) => {
-  const result = await Swal.fire({
-    title: title,
-    text: text,
+  const result = await Dialog.fire({
+    titleText: title,
+    text,
     icon: 'warning',
+    iconColor: 'var(--danger-color)',
     showCancelButton: true,
-    // Colored via the .swal2-confirm-danger / .swal2-cancel CSS classes
-    // (App.css) instead of inline colors, so the buttons follow the app's
-    // theme tokens rather than a hardcoded palette.
-    customClass: { confirmButton: 'swal2-confirm-danger' },
-    confirmButtonText: confirmButtonText,
-    cancelButtonText: cancelButtonText
+    focusCancel: true,
+    customClass: {
+      confirmButton: buttonClass('danger'),
+      cancelButton: buttonClass('secondary'),
+    },
+    confirmButtonText,
+    cancelButtonText
   });
   return result.isConfirmed;
 };
 
 /**
- * Muestra una alerta con un campo de entrada de texto (input prompt) usando SweetAlert2.
- * @param {object} options - Opciones de la alerta.
- * @param {string} options.title - Título.
- * @param {string} [options.inputPlaceholder=''] - Placeholder del campo.
- * @param {string} [options.inputValue=''] - Valor inicial.
- * @param {string} [options.confirmButtonText='Aceptar'] - Texto del botón de confirmar.
- * @param {string} [options.cancelButtonText='Cancelar'] - Texto del botón de cancelar.
- * @returns {Promise<string|null>} El texto ingresado o null si se canceló.
+ * Pide un texto (ej: el nombre de una lista).
+ * @returns {Promise<string|null>} El texto sin espacios sobrantes, o null si se canceló.
  */
 export const showInputAlert = async ({
   title,
+  inputLabel = '',
   inputPlaceholder = '',
   inputValue = '',
+  maxLength = 60,
   confirmButtonText = 'Aceptar',
   cancelButtonText = 'Cancelar'
 }) => {
-  const result = await Swal.fire({
-    title: title,
+  const result = await Dialog.fire({
+    titleText: title,
     input: 'text',
-    inputPlaceholder: inputPlaceholder,
-    inputValue: inputValue,
+    inputLabel,
+    inputPlaceholder,
+    inputValue,
+    inputAttributes: { maxlength: String(maxLength), autocomplete: 'off' },
     showCancelButton: true,
-    // Colored via the .swal2-confirm / .swal2-cancel CSS defaults (App.css).
-    confirmButtonText: confirmButtonText,
-    cancelButtonText: cancelButtonText,
-    inputValidator: (value) => {
-      if (!value || !value.trim()) {
-        return '¡Debes ingresar un nombre!';
-      }
-    }
+    confirmButtonText,
+    cancelButtonText,
+    inputValidator: (value) => (value && value.trim() ? undefined : 'Ingresá un nombre.')
   });
-  return result.isConfirmed ? result.value : null;
+  return result.isConfirmed ? result.value.trim() : null;
 };
 
 const MIN_QUANTITY = 1;
@@ -146,7 +177,7 @@ const readQuantity = (input) => parseInt(input.value, 10);
  * @returns {Promise<number|null>} La cantidad (entero entre 1 y 999) o null si se canceló.
  */
 export const showQuantityAlert = async ({ productName = '', defaultQuantity = 1 } = {}) => {
-  const result = await Swal.fire({
+  const result = await Dialog.fire({
     title: '¿Cuántas unidades?',
     html: QUANTITY_DIALOG_HTML,
     showCancelButton: true,
@@ -211,5 +242,3 @@ export const showQuantityAlert = async ({ productName = '', defaultQuantity = 1 
   });
   return result.isConfirmed ? result.value : null;
 };
-
-// Puedes añadir más funciones aquí según necesites otros tipos de SweetAlerts.

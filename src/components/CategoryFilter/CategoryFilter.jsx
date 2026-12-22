@@ -10,11 +10,12 @@ export const CIRCLE_COLORS = ['tone-mint', 'tone-amber', 'tone-peach', 'tone-pin
 
 const CategoryFilter = ({ categories, selectedCategoryId, onSelectCategory, groupByCategory, onToggleGroupBy }) => {
   return (
-    <div className="category-scroll-container">
+    <div className="category-scroll-container" role="group" aria-label="Filtrar por categoría">
       <button
         type="button"
         className={`category-circle-item ${CIRCLE_COLORS[0]} ${groupByCategory ? 'active' : ''}`}
         onClick={onToggleGroupBy}
+        aria-pressed={groupByCategory}
         title={groupByCategory ? 'Ver como lista simple' : 'Agrupar por categorías'}
       >
         <span className="category-icon-circle">
@@ -31,6 +32,7 @@ const CategoryFilter = ({ categories, selectedCategoryId, onSelectCategory, grou
         type="button"
         className={`category-circle-item ${CIRCLE_COLORS[0]} ${selectedCategoryId === '' ? 'active' : ''}`}
         onClick={() => onSelectCategory('')}
+        aria-pressed={selectedCategoryId === ''}
       >
         <span className="category-icon-circle">
           <Grid2x2 size={20} strokeWidth={2.3} />
@@ -44,6 +46,8 @@ const CategoryFilter = ({ categories, selectedCategoryId, onSelectCategory, grou
           key={cat.id}
           className={`category-circle-item ${CIRCLE_COLORS[(index + 1) % CIRCLE_COLORS.length]} ${selectedCategoryId === cat.id ? 'active' : ''}`}
           onClick={() => onSelectCategory(cat.id)}
+          title={cat.title}
+          aria-pressed={selectedCategoryId === cat.id}
         >
           <span className="category-icon-circle category-icon-emoji">{cat.icon}</span>
           <span className="category-circle-label">{cat.title}</span>

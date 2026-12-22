@@ -1,11 +1,8 @@
 // src/components/SidebarMenu/SidebarMenu.js
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LogOut, Sun, Moon, Copy, Trash2 } from 'lucide-react';
 import './SidebarMenu.css';
 import { useTheme } from '../../hooks/useTheme';
-// REMOVED: import Swal from 'sweetalert2'; // ¡Eliminamos esta importación!
-
-// IMPORT NEW SERVICE: Importa tus funciones de notificación
 import { showConfirmAlert, showSuccessToast, showErrorAlert, showInputAlert } from '../../Notifications/NotificationsServices';
 import { useAuth } from '../../context/AuthContext';
 import { useUserListsContext } from '../../context/UserListsContext';
@@ -17,18 +14,7 @@ import Input from '../Input/Input';
 // Función auxiliar para formatear la fecha
 const formatDate = (timestamp) => {
   if (!timestamp) return 'Fecha desconocida';
-  // Verifica si el timestamp es un objeto de Firebase Timestamp
-  if (timestamp && typeof timestamp.toDate === 'function') {
-    const date = timestamp.toDate();
-    return date.toLocaleDateString('es-ES', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  }
-  // Si es un número o una cadena de fecha estándar
-  const date = new Date(timestamp);
-  return date.toLocaleDateString('es-ES', {
+  return new Date(timestamp).toLocaleDateString('es-AR', {
     year: 'numeric',
     month: 'short',
     day: 'numeric'
@@ -42,7 +28,18 @@ const SidebarMenu = () => {
   const [newListName, setNewListName] = useState('');
   const { theme, toggleTheme } = useTheme();
 
-  const handleCreateList = () => {
+  useEffect(() => {
+    if (!isMenuOpen) return undefined;
+    const handleEscape = (e) => {
+      // With a dialog open on top, Escape belongs to the dialog.
+      if (e.key === 'Escape' && !document.body.classList.contains('swal2-shown')) setIsMenuOpen(false);
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [isMenuOpen]);
+
+  const handleCreateList = (e) => {
+    e.preventDefault();
     if (newListName.trim()) {
       createList(newListName.trim());
       setNewListName('');
@@ -52,8 +49,9 @@ const SidebarMenu = () => {
 
   const handleCopyList = async (listId, listName) => {
     const newListName = await showInputAlert({
-      title: 'Copiar Lista (Sin Precios)',
-      inputPlaceholder: 'Ej: Lista Semanal de Congelados',
+      title: 'Copiar lista',
+      inputLabel: 'Se copian los productos, sin los precios.',
+      inputPlaceholder: 'Ej: Compra semanal',
       inputValue: `Copia de ${listName}`,
       confirmButtonText: 'Copiar',
       cancelButtonText: 'Cancelar'
@@ -66,21 +64,21 @@ const SidebarMenu = () => {
   };
 
   // Función de confirmación para eliminar una lista usando SweetAlert2
-  const handleDeleteListConfirm = async (listId, listName) => { // Made async
-    const isConfirmed = await showConfirmAlert({ // Replaced Swal.fire
-      title: '¿Estás seguro?',
-      text: `¿Quieres eliminar la lista "${listName}"? Esta acción no se puede deshacer.`,
-      confirmButtonText: 'Sí, eliminar',
+  const handleDeleteListConfirm = async (listId, listName) => {
+    const isConfirmed = await showConfirmAlert({
+      title: '¿Eliminar lista?',
+      text: `Se van a eliminar "${listName}" y todos sus productos. No se puede deshacer.`,
+      confirmButtonText: 'Eliminar',
       cancelButtonText: 'Cancelar'
     });
 
     if (isConfirmed) {
       try {
         await deleteList(listId);
-        showSuccessToast(`¡Lista <strong>"${listName}"</strong> Eliminada!`); // Replaced Swal.fire
+        showSuccessToast(`Eliminaste la lista "${listName}"`);
       } catch (error) {
         console.error("Error al eliminar la lista:", error);
-        showErrorAlert('Error', 'No se pudo eliminar la lista.'); // Replaced Swal.fire
+        showErrorAlert('No se pudo eliminar la lista', 'Revisá tu conexión e intentá de nuevo.');
       }
     }
   };
@@ -93,6 +91,8 @@ const SidebarMenu = () => {
         onClick={() => setIsMenuOpen(!isMenuOpen)}
         variant="primary"
         title={isMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
+        aria-expanded={isMenuOpen}
+        aria-controls="sidebar-menu"
       >
         <div className={`hamburger-icon ${isMenuOpen ? 'open' : ''}`}>
           <span></span>
@@ -104,8 +104,14 @@ const SidebarMenu = () => {
       {/* Overlay para cerrar el menú al hacer clic fuera de él */}
       {isMenuOpen && <div className="menu-overlay" onClick={() => setIsMenuOpen(false)}></div>}
 
-      {/* El menú lateral en sí */}
-      <div className={`sidebar-menu ${isMenuOpen ? 'open' : ''}`}>
+      {/* El menú lateral en sí. Cerrado queda inerte: ni Tab ni los lectores
+          de pantalla entran a lo que está fuera de la vista. */}
+      <aside
+        id="sidebar-menu"
+        className={`sidebar-menu ${isMenuOpen ? 'open' : ''}`}
+        aria-label="Menú"
+        inert={!isMenuOpen}
+      >
         <div className="menu-header">
           <div className="menu-header-top">
             <span className="menu-header-greeting">Bienvenido</span>
@@ -134,38 +140,44 @@ const SidebarMenu = () => {
         </div>
 
         <div className="menu-section">
-          <h4>Crear Nueva Lista</h4>
-          <div className="create-list-section" style={{ marginBottom: '20px' }}>
+          <h2>Crear lista</h2>
+          <form className="create-list-section" onSubmit={handleCreateList}>
             <Input
               id="newListName"
               name="newListName"
               type="text"
-              placeholder="Nombre de lista..."
+              placeholder="Nombre de la lista"
+              aria-label="Nombre de la lista"
+              maxLength={60}
+              autoComplete="off"
               value={newListName}
               onChange={(e) => setNewListName(e.target.value)}
-              onKeyPress={(e) => { if (e.key === 'Enter') handleCreateList(); }}
             />
-            <Button onClick={handleCreateList} variant="success">Crear</Button>
-          </div>
+            <Button type="submit" variant="primary" disabled={!newListName.trim()}>Crear</Button>
+          </form>
 
-          <h4>Tus Listas</h4>
+          <h2>Tus listas</h2>
           <ul className="list-names">
             {userLists.length === 0 ? (
-              <li className="no-lists-message">No tienes listas.</li>
+              <li className="no-lists-message">Todavía no tenés listas.</li>
             ) : (
               userLists.map(list => (
                 <li
                   key={list.id}
                   className={`list-item ${list.id === currentListId ? 'active' : ''}`}
                 >
-                  <span onClick={() => {
-                    selectList(list.id);
-                    setIsMenuOpen(false); // Cierra el menú al seleccionar una lista
-                  }}>
-                    {list.nameList}
-                    <br />
+                  <button
+                    type="button"
+                    className="list-item-select"
+                    aria-current={list.id === currentListId ? 'true' : undefined}
+                    onClick={() => {
+                      selectList(list.id);
+                      setIsMenuOpen(false); // Cierra el menú al seleccionar una lista
+                    }}
+                  >
+                    <span className="list-name">{list.nameList}</span>
                     <span className="list-date">Creada: {formatDate(list.createdAt)}</span>
-                  </span>
+                  </button>
                   <div className="list-item-actions">
                     <Button
                       className="copy-list-button"
@@ -197,9 +209,7 @@ const SidebarMenu = () => {
             )}
           </ul>
         </div>
-
-        {/* NUEVA SECCIÓN: Enlaces adicionales */}
-      </div >
+      </aside>
     </>
   );
 };

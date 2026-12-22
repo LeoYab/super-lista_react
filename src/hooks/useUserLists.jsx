@@ -60,10 +60,10 @@ export function useUserLists(currentUser) {
         setCurrentListId(newListId);
         setCurrentListName(listName.trim());
       }
-      showSuccessToast(`¡Lista <strong>"${listName}"</strong> Creada!`);
+      showSuccessToast(`Creaste la lista "${listName.trim()}"`);
     } catch (error) {
       console.error("Error al crear nueva lista:", error);
-      showErrorAlert('Error', 'No se pudo crear la lista.');
+      showErrorAlert('No se pudo crear la lista', 'Revisá tu conexión e intentá de nuevo.');
     }
   };
 
@@ -93,10 +93,10 @@ export function useUserLists(currentUser) {
         setCurrentListId(newListId);
         setCurrentListName(newListName.trim());
       }
-      showSuccessToast(`¡Lista copiada como <strong>"${newListName}"</strong>!`);
+      showSuccessToast(`Lista copiada como "${newListName.trim()}"`);
     } catch (error) {
       console.error("Error al copiar lista:", error);
-      showErrorAlert('Error', 'No se pudo copiar la lista.');
+      showErrorAlert('No se pudo copiar la lista', 'Revisá tu conexión e intentá de nuevo.');
     }
   };
 

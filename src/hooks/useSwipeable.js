@@ -19,6 +19,7 @@ export const useSwipeable = ({
   const startX = useRef(0);
   const startY = useRef(0);
   const isHorizontalSwipe = useRef(null); // null: indeterminado, true: swipe, false: scroll
+  const justSwiped = useRef(false); // el click que sigue a un arrastre con mouse no cuenta como tap
 
   const closeSwipe = useCallback(() => {
     setTranslateX(0);
@@ -46,6 +47,7 @@ export const useSwipeable = ({
     startX.current = getClientX(e);
     startY.current = getClientY(e);
     isHorizontalSwipe.current = null; // Resetear detección
+    justSwiped.current = false;
     setIsDragging(false);
 
     if (itemRef.current && e.pointerId !== undefined) {
@@ -73,6 +75,7 @@ export const useSwipeable = ({
         if (Math.abs(deltaX) > Math.abs(deltaY)) {
           // Es un swipe horizontal
           isHorizontalSwipe.current = true;
+          justSwiped.current = true;
           setIsDragging(true);
         } else {
           // Es un scroll vertical
@@ -146,7 +149,8 @@ export const useSwipeable = ({
 
   const handleCardClick = useCallback((e) => {
     // Si se estaba arrastrando, prevenimos el click
-    if (isDragging || Math.abs(translateX) > 5) {
+    if (justSwiped.current || isDragging || Math.abs(translateX) > 5) {
+      justSwiped.current = false;
       e.stopPropagation();
       e.preventDefault();
       closeSwipe();

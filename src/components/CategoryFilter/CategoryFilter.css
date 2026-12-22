@@ -62,8 +62,10 @@
   transition: color var(--transition-fast);
 }
 
-.category-circle-item:hover .category-icon-circle {
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .category-circle-item:hover .category-icon-circle {
+    transform: translateY(-2px);
+  }
 }
 
 .category-circle-item.active .category-icon-circle {
@@ -77,23 +79,23 @@
 
 /* Rotating pastel tones for the circles (presentational only) */
 .tone-mint .category-icon-circle {
-  background-color: var(--primary-light-color);
+  background-color: var(--tone-mint);
 }
 
 .tone-amber .category-icon-circle {
-  background-color: #fef3c7;
+  background-color: var(--tone-amber);
 }
 
 .tone-peach .category-icon-circle {
-  background-color: #ffe4d6;
+  background-color: var(--tone-peach);
 }
 
 .tone-pink .category-icon-circle {
-  background-color: #fce7f3;
+  background-color: var(--tone-pink);
 }
 
 .tone-purple .category-icon-circle {
-  background-color: #ede9fe;
+  background-color: var(--tone-purple);
 }
 
 /* Compact pill chips on the list screen, to leave more room for products.

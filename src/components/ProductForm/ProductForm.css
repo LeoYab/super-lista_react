@@ -1,28 +1,44 @@
 /* src/components/ProductForm/ProductForm.css */
 
 .product-form-container {
-  background-color: var(--card-bg-color);
-  padding: var(--spacing-lg);
-  border-radius: var(--border-radius);
-  box-shadow: none;
-  /* Shadow handled by parent container usually */
-  border: none;
+  /* No box of its own: the bottom sheet around it already is one. */
+  padding: var(--spacing-sm) var(--spacing-md);
   width: 100%;
   max-width: 600px;
   margin: 0 auto;
 }
 
-.product-form-container h3 {
-  margin-bottom: var(--spacing-lg);
-  color: var(--primary-color);
+.product-form-container h2 {
+  margin-bottom: var(--spacing-md);
+  color: var(--text-color-primary);
   font-family: var(--font-family-display);
-  font-weight: 600;
+  font-weight: 700;
   text-align: center;
-  font-size: 1.5rem;
+  font-size: 1.25rem;
+}
+
+.product-form-container form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.promo-info-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: var(--border-radius);
+  border: 1px dashed var(--savings-color);
+  background-color: var(--savings-color-light);
+  color: var(--savings-color-text);
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .form-error {
-  color: var(--danger-color);
+  color: var(--danger-text-color);
   background-color: var(--danger-light-color);
   padding: var(--spacing-sm);
   border-radius: var(--border-radius);
@@ -33,21 +49,22 @@
 
 .form-actions {
   display: flex;
-  justify-content: space-between;
-  /* Changed to space-between for better button placement */
-  gap: var(--spacing-md);
-  margin-top: var(--spacing-lg);
+  gap: var(--spacing-sm);
 }
 
-/* Category Scroll List Styles */
-.category-section {
-  margin-bottom: var(--spacing-md);
+.form-actions .btn {
+  flex: 1;
+  min-height: 48px;
+  padding: 10px 6px;
+  gap: 6px;
+  font-size: 0.95rem;
 }
 
-.category-section label {
+.category-section-label {
   display: block;
   margin-bottom: var(--spacing-xs);
-  font-weight: 500;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--text-color-primary);
 }
 
@@ -66,57 +83,15 @@
 
 @media (max-width: 600px) {
   .product-form-container {
-    padding: var(--spacing-md);
-  }
-
-  /* .form-actions {
-    flex-direction: column-reverse;
-  } */
-  /* User might prefer side-by-side buttons with icons now */
-
-  .form-actions button {
-    flex: 1;
-    /* Make buttons take equal width */
+    padding: 0;
   }
 }
 
-/* Scanner Modal Styles */
-.scanner-modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.8);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-}
-
-.scanner-modal-content {
-  background-color: var(--card-bg-color);
-  padding: var(--spacing-lg);
-  border-radius: var(--border-radius-lg);
-  width: 90%;
-  max-width: 600px;
-  max-height: 90vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  box-shadow: var(--shadow-lg);
-}
-
-.scanner-modal-content h3 {
-  margin-bottom: var(--spacing-md);
-  color: var(--text-color-primary);
-}
-
-#reader {
-  width: 100%;
-  border-radius: var(--border-radius);
-  overflow: hidden;
+/* Very narrow phones: the labels matter more than the icons. */
+@media (max-width: 360px) {
+  .form-actions .btn-icon {
+    display: none;
+  }
 }
 
 /* Quantity Controls */
@@ -131,9 +106,9 @@
   color: var(--primary-solid-text);
   border: none;
   border-radius: 50%;
-  width: 32px;
-  height: 32px;
-  font-size: 1.2rem;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
   cursor: pointer;
   display: flex;
   justify-content: center;
@@ -141,16 +116,37 @@
   transition: background-color 0.2s;
 }
 
-.qty-btn:hover {
-  background-color: var(--primary-solid-hover);
+.qty-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-.qty-btn:active {
+@media (hover: hover) and (pointer: fine) {
+  .qty-btn:hover:not(:disabled) {
+    background-color: var(--primary-solid-hover);
+  }
+}
+
+.qty-btn:active:not(:disabled) {
   transform: scale(0.95);
 }
 
 .qty-input {
   text-align: center;
-  /* Ensure it takes remaining space or fixed width */
   flex: 1;
+  min-width: 0;
+}
+
+/* The +/- buttons replace the browser's tiny arrows. */
+.quantity-controls .qty-input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantity-controls .qty-input::-webkit-inner-spin-button,
+.quantity-controls .qty-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }

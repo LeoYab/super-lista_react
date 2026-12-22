@@ -3,17 +3,15 @@ import React from 'react';
 import ProductItem from '../ProductItem/ProductItem';
 import './ProductList.css';
 
-const ProductList = ({ productos, busqueda, onEditar, categories = [], groupByCategory = false }) => {
+const ProductList = ({ productos, totalCount = 0, busqueda, onEditar, categories = [], groupByCategory = false }) => {
 
-  const filteredProducts = productos.filter(producto =>
-    producto.nombre && producto.nombre.toLowerCase().includes(busqueda.toLowerCase())
-  );
-
-  if (filteredProducts.length === 0) {
-    const isEmptyList = productos.length === 0;
+  // `productos` already comes filtered by search and category; `totalCount`
+  // tells an empty list apart from filters that match nothing.
+  if (productos.length === 0) {
+    const isEmptyList = totalCount === 0;
     return (
       <div className="product-list-container">
-        <div className="empty-state no-products-message">
+        <div className="empty-state empty-list-message">
           <span className="empty-icon">{isEmptyList ? '🛒' : '🔍'}</span>
           <p className="empty-title">
             {isEmptyList ? 'Tu lista está vacía' : 'Sin resultados'}
@@ -21,7 +19,9 @@ const ProductList = ({ productos, busqueda, onEditar, categories = [], groupByCa
           <p className="empty-description">
             {isEmptyList
               ? 'Agregá tu primer producto manualmente o escaneando su código de barras.'
-              : `No encontramos productos que coincidan con "${busqueda}".`
+              : busqueda.trim()
+                ? `No encontramos productos que coincidan con "${busqueda.trim()}".`
+                : 'No tenés productos en esta categoría.'
             }
           </p>
         </div>
@@ -32,7 +32,7 @@ const ProductList = ({ productos, busqueda, onEditar, categories = [], groupByCa
   if (groupByCategory) {
     // Group products by category ID
     const groupedProducts = {};
-    filteredProducts.forEach(producto => {
+    productos.forEach(producto => {
       const catId = producto.category !== undefined && producto.category !== null ? parseInt(producto.category, 10) : 0;
       if (!groupedProducts[catId]) {
         groupedProducts[catId] = [];
@@ -50,11 +50,11 @@ const ProductList = ({ productos, busqueda, onEditar, categories = [], groupByCa
 
           return (
             <div key={catId} className="category-group">
-              <h4 className="category-group-header">
+              <h2 className="category-group-header">
                 <span className="category-group-icon">{categoryIcon}</span>
                 <span className="category-group-title">{categoryName}</span>
                 <span className="category-group-badge">{items.length}</span>
-              </h4>
+              </h2>
               <div className="product-cards-wrapper">
                 {items.map((producto) => (
                   <ProductItem
@@ -74,7 +74,7 @@ const ProductList = ({ productos, busqueda, onEditar, categories = [], groupByCa
   return (
     <div className="product-list-container">
       <div className="product-cards-wrapper">
-        {filteredProducts.map((producto) => (
+        {productos.map((producto) => (
           <ProductItem
             key={producto.firebaseId}
             producto={producto}

@@ -15,14 +15,18 @@ const SearchBar = ({ busqueda, setBusqueda }) => {
           <Input
             id="search"
             name="search"
-            type="text"
-            placeholder="Buscar productos..."
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            aria-label="Buscar en mi lista"
+            placeholder="Buscar en mi lista..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             className="search-input"
           />
           {busqueda && (
             <button
+              type="button"
               className="clear-search-button"
               onClick={() => setBusqueda('')}
               aria-label="Borrar búsqueda"

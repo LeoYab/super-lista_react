@@ -10,8 +10,8 @@
   color: var(--text-color-primary);
   border: 1px solid var(--border-color);
   border-radius: 50%;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -22,16 +22,18 @@
   overflow: visible !important;
 }
 
-.btn.menu-toggle-button:hover {
-  background-color: var(--primary-solid-end);
-  color: var(--primary-solid-text);
-  box-shadow: var(--shadow-lg);
-  border-color: var(--primary-solid-end);
+@media (hover: hover) and (pointer: fine) {
+  .btn.menu-toggle-button:hover:not(:disabled) {
+    background-color: var(--primary-solid-end);
+    color: var(--primary-solid-text);
+    border-color: var(--primary-solid-end);
+    transform: none;
+  }
 }
 
 /* Hamburger Icon Animation */
 .hamburger-icon {
-  width: 24px;
+  width: 20px;
   height: 18px;
   position: relative;
   display: flex;
@@ -107,19 +109,21 @@
 .sidebar-menu {
   position: fixed;
   top: 0;
-  right: -320px;
-  /* Hidden state */
-  width: 300px;
+  right: 0;
+  width: min(320px, 88vw);
+  /* Hidden state: moved with transform (cheap to animate) and invisible, so
+     its shadow doesn't bleed into the edge of the screen. */
+  transform: translateX(100%);
+  visibility: hidden;
   height: 100%;
   background-color: var(--card-bg-color);
   box-shadow: var(--shadow-strong);
   z-index: 1000;
-  transition: right 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-  /* Smooth ease-out */
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s;
   padding: var(--spacing-lg);
   /* Extra top clearance so content never sits under the fixed
-     open/close toggle button (top:16px, 38px tall, z-index above this). */
-  padding-top: 64px;
+     open/close toggle button (top:16px, 42px tall, z-index above this). */
+  padding-top: 72px;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-lg);
@@ -127,7 +131,8 @@
 }
 
 .sidebar-menu.open {
-  right: 0;
+  transform: none;
+  visibility: visible;
 }
 
 /* Menu Header */
@@ -171,17 +176,19 @@
   color: var(--text-color-light) !important;
 }
 
-.logout-button-menu:hover {
-  color: var(--danger-color) !important;
-  background-color: var(--danger-light-color) !important;
+@media (hover: hover) and (pointer: fine) {
+  .logout-button-menu:hover {
+    color: var(--danger-color) !important;
+    background-color: var(--danger-light-color) !important;
+  }
 }
 
 /* Menu Sections */
-.menu-section h4 {
+.menu-section h2 {
   color: var(--text-color-secondary);
   font-family: var(--font-family-display);
   font-size: 0.9rem;
-  margin-bottom: var(--spacing-md);
+  margin-bottom: var(--spacing-sm);
   font-weight: 600;
   border-left: 3px solid var(--primary-light-color);
   padding-left: var(--spacing-sm);
@@ -198,22 +205,40 @@
 
 /* List Items */
 .list-item {
-  padding: var(--spacing-sm) var(--spacing-md);
   background-color: transparent;
   border-radius: var(--border-radius);
-  cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
   color: var(--text-color-primary);
-  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border: 1px solid transparent;
 }
 
-.list-item:hover {
-  background-color: var(--background-color);
-  color: var(--primary-color);
+@media (hover: hover) and (pointer: fine) {
+  .list-item:not(.active):hover {
+    background-color: var(--background-color);
+    color: var(--primary-color);
+  }
+}
+
+/* The whole row (minus the actions) is the button that opens the list. */
+.list-item-select {
+  flex: 1;
+  min-width: 0;
+  padding: var(--spacing-sm) 0 var(--spacing-sm) var(--spacing-md);
+  background: none;
+  border: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.list-name {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .list-item.active {
@@ -222,46 +247,27 @@
   border-color: color-mix(in srgb, var(--primary-color) 25%, transparent);
 }
 
-.list-item span {
-  flex-grow: 1;
-}
-
 .list-item .list-date {
   font-size: 0.75rem;
+  font-weight: 400;
   color: var(--text-color-light);
   margin-top: 2px;
   display: block;
 }
 
 .list-item.active .list-date {
-  color: var(--primary-color);
-  opacity: 0.8;
+  color: var(--primary-dark-color);
 }
 
 /* Create List Section */
 .create-list-section {
   display: flex;
   gap: var(--spacing-sm);
-  margin-top: var(--spacing-md);
-  padding-top: var(--spacing-md);
-  border-top: 1px solid var(--border-color-light);
+  margin-bottom: var(--spacing-lg);
 }
 
-.create-list-section input {
-  flex-grow: 1;
-  /* padding: 8px 12px; */
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius);
-  background-color: var(--input-bg-color);
-  color: var(--text-color-primary);
-  font-size: 0.9rem;
-  transition: border-color var(--transition-fast);
-}
-
-.create-list-section input:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-light-color);
+.create-list-section .btn {
+  flex-shrink: 0;
 }
 
 /* Empty State */
@@ -276,20 +282,8 @@
 /* Action Buttons in List Items */
 .list-item-actions {
   display: flex;
-  gap: 4px;
   align-items: center;
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-}
-
-.list-item:hover .list-item-actions {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .list-item-actions {
-    opacity: 1;
-  }
+  padding-right: 4px;
 }
 
 .delete-list-button,
@@ -297,8 +291,8 @@
   background-color: transparent !important;
   border: none !important;
   border-radius: 50% !important;
-  width: 32px !important;
-  height: 32px !important;
+  width: 36px !important;
+  height: 36px !important;
   display: inline-flex !important;
   justify-content: center !important;
   align-items: center !important;
@@ -313,18 +307,18 @@
   color: var(--text-color-light) !important;
 }
 
-.delete-list-button:hover {
-  background-color: var(--danger-light-color) !important;
-  color: var(--danger-color) !important;
-  box-shadow: none !important;
-}
-
 .copy-list-button {
   color: var(--text-color-light) !important;
 }
 
-.copy-list-button:hover {
-  background-color: var(--primary-light-color) !important;
-  color: var(--primary-color) !important;
-  box-shadow: none !important;
+@media (hover: hover) and (pointer: fine) {
+  .delete-list-button:hover {
+    background-color: var(--danger-light-color) !important;
+    color: var(--danger-color) !important;
+  }
+
+  .copy-list-button:hover {
+    background-color: var(--primary-light-color) !important;
+    color: var(--primary-color) !important;
+  }
 }

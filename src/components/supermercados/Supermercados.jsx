@@ -7,19 +7,30 @@ import Button from '../Buttons/Button';
 import ScannerView from '../BarcodeScanner/ScannerView';
 import SupermarketProductItem from './SupermarketProductItem/SupermarketProductItem';
 import useBarcodeScanner from '../../hooks/useBarcodeScanner';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ScanBarcode, Search } from 'lucide-react';
 import { useProductsContext } from '../../context/ProductsContext';
 import { useUserListsContext } from '../../context/UserListsContext';
-import { subscribeToCategories, addCategory } from '../../services/firebaseService';
+import { subscribeToCategories } from '../../services/firebaseService';
 import { resolveProductCategory } from '../../utils/categoryMapping';
 import { getDistanceKm } from '../../utils/geo';
 import { filterProductsByTerm } from '../../utils/productSearch';
 import { showErrorAlert, showQuantityAlert } from '../../Notifications/NotificationsServices';
-import { fetchProductByEan, searchProductsByText, LIVE_SEARCH_BRANDS } from '../../services/supermarketService';
+import { fetchProductByEan, searchProductsByText, BRAND_LABELS, LIVE_SEARCH_BRANDS } from '../../services/supermarketService';
 import { BrandGridSkeleton, ProductListSkeleton } from '../Skeleton/Skeleton';
 
 
 const PRODUCTS_PER_PAGE = 20;
+
+// "123 - AV. SIEMPREVIVA 742", without repeating the id some branches already
+// carry at the start of their name.
+const getBranchLabel = (branch) => {
+  const raw = branch.direccion_sucursal || branch.nombre_sucursal || `Sucursal ${branch.id_sucursal}`;
+  const id = String(branch.id_sucursal);
+  const name = raw.startsWith(id) ? raw.slice(id.length).replace(/^\s*[-–]?\s*/, '') : raw;
+  return name.toUpperCase();
+};
+
+const hasDistance = (branch) => Number.isFinite(branch?.distance);
 
 const Supermercados = () => {
   const navigate = useNavigate();
@@ -47,7 +58,10 @@ const Supermercados = () => {
   const [branchSearchTerm, setBranchSearchTerm] = useState('');
   const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false);
   const branchDropdownRef = useRef(null);
-  // Unused state removed
+  const [isLoadingBranches, setIsLoadingBranches] = useState(false);
+  // Se incrementa en cada marca elegida: una respuesta (o un GPS) lento de la
+  // marca anterior no debe pisar la selección actual.
+  const branchRequestRef = useRef(0);
 
   const [dataSource, setDataSource] = useState('Firestore');
   const [error, setError] = useState(null);
@@ -90,7 +104,7 @@ const Supermercados = () => {
 
   const handleAddProductToUserList = useCallback(async (product) => {
     if (!currentListId) {
-      showErrorAlert('No hay lista seleccionada', 'Por favor, selecciona o crea una lista primero.');
+      showErrorAlert('No hay una lista seleccionada', 'Elegí o creá una lista desde el menú.');
       return;
     }
 
@@ -99,21 +113,16 @@ const Supermercados = () => {
 
     // Los productos que vienen de la web traen las categorías de la tienda
     // (no un id nuestro): se mapean igual que al escanear.
-    let resolvedCategory = null;
-    if (!product.category && product.categories?.length && selectedBrand) {
-      try {
-        resolvedCategory = await resolveProductCategory(product.categories, categories, selectedBrand.id.toLowerCase(), addCategory);
-      } catch (err) {
-        console.warn('No se pudo resolver la categoría del producto:', err);
-      }
-    }
+    const resolvedCategory = (product.category === undefined && product.categories?.length && selectedBrand)
+      ? resolveProductCategory(product.categories, categories, selectedBrand.id.toLowerCase())
+      : null;
 
     const productCatId = product.category;
     const matchedCategory = resolvedCategory ||
       categories.find(cat => cat.id === productCatId) ||
       categories.find(cat => cat.title.toLowerCase() === 'otros') ||
       categories[0] ||
-      { id: 'otros', icon: '🛒' };
+      { id: 0, icon: '🛍️' };
 
     const productData = {
       nombre: product.nombre,
@@ -129,16 +138,11 @@ const Supermercados = () => {
     addProduct(productData);
   }, [addProduct, categories, currentListId, selectedBrand]);
 
-
-  // Unused helper removed
-
-
   useEffect(() => {
     const fetchAllBrands = async () => {
       setIsLoadingBrands(true);
       setError(null);
       try {
-        console.log("Cargando marcas de supermercados desde public/data...");
         const response = await fetch('/data/supermarkets_list.json');
 
         if (!response.ok) {
@@ -150,12 +154,12 @@ const Supermercados = () => {
         setAllBrandsFirebase(localBrands.map(brand => ({
           ...brand,
           id: brand.id,
-          logo: `logo_super/logo_${brand.id}.png`,
+          logo: `/logo_super/logo_${brand.id}.png`,
         })));
         setDataSource('Local (Marcas - Public)');
       } catch (err) {
         console.error("Error loading brands:", err);
-        setError("Error al cargar las marcas de supermercados.");
+        setError('No se pudieron cargar los supermercados. Revisá tu conexión e intentá de nuevo.');
       } finally {
         setIsLoadingBrands(false);
       }
@@ -163,10 +167,12 @@ const Supermercados = () => {
     fetchAllBrands();
   }, []);
 
-  // GPS logic integrated into fetchAndSetBranch
-
   const fetchAndSetBranch = useCallback(async (brand) => {
+    const requestId = ++branchRequestRef.current;
     // No setear isLoadingProducts aquí, déjalo para fetchProductsData
+    setIsLoadingBranches(true);
+    setSelectedBranch(null);
+    setAvailableBranches([]);
     allLocalProductsLoadedRef.current = [];
     filteredLocalProductsRef.current = [];
     localPaginationIndexRef.current = 0;
@@ -182,7 +188,6 @@ const Supermercados = () => {
     try {
       const safeBrandId = brand.id.toLowerCase();
       const url = `/data/super/${safeBrandId}.json`;
-      console.log(`Intentando cargar sucursales desde: ${url}`);
 
       const response = await fetch(url);
 
@@ -192,18 +197,15 @@ const Supermercados = () => {
       }
 
       let localBranchesList = await response.json();
-      console.log(`Sucursales cargadas para ${brand.id}: ${localBranchesList.length}`);
 
       // INTEGRACIÓN GPS: Obtener ubicación y calcular distancias
       try {
         if (navigator.geolocation) {
-          console.log("Solicitando ubicación del usuario para ordenar sucursales...");
           const position = await new Promise((resolve, reject) => {
             navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 });
           });
 
           const { latitude, longitude } = position.coords;
-          console.log(`Ubicación obtenida: ${latitude}, ${longitude}`);
 
           // Calcular distancia para cada sucursal y añadirla al objeto
           localBranchesList = localBranchesList.map(branch => {
@@ -216,10 +218,6 @@ const Supermercados = () => {
 
           // ORDENAR sucursales por distancia (menor a mayor)
           localBranchesList.sort((a, b) => a.distance - b.distance);
-          console.log("Sucursales ordenadas por proximidad.");
-
-        } else {
-          console.log("Geolocalización no soportada por el navegador.");
         }
       } catch (gpsError) {
         console.warn("No se pudo obtener la ubicación o el usuario denegó el permiso. Se usará el orden por defecto.", gpsError);
@@ -228,12 +226,12 @@ const Supermercados = () => {
         localBranchesList = localBranchesList.map(b => ({ ...b, distance: null }));
       }
 
+      if (requestId !== branchRequestRef.current) return;
       setAvailableBranches(localBranchesList);
 
       // SELECCIÓN AUTOMÁTICA: Elegir la primera (la más cercana tras ordenar)
       if (localBranchesList.length > 0) {
         branchToSet = localBranchesList[0];
-        console.log(`Sucursal seleccionada automáticamente (la más cercana): ${branchToSet.nombre_sucursal} (${branchToSet.distance ? branchToSet.distance.toFixed(1) + ' km' : 'distancia desc.'})`);
       } else {
         branchToSet = null;
       }
@@ -241,30 +239,27 @@ const Supermercados = () => {
     } catch (err) {
       console.warn("Error fetching specific branch data:", err);
     } finally {
-      setSelectedBranch(branchToSet);
+      if (requestId === branchRequestRef.current) {
+        setSelectedBranch(branchToSet);
+        if (!branchToSet) setError('No pudimos cargar las sucursales de este supermercado. Intentá de nuevo más tarde.');
+        setIsLoadingBranches(false);
+      }
     }
   }, []);
 
   const applySearchFilter = useCallback((products, term) => {
-    console.log(`[DEBUG] applySearchFilter: Filtrando ${products.length} productos con término: "${term}"`);
     return filterProductsByTerm(products, term, ['nombre', 'marca_producto', 'id']);
   }, []);
 
 
   const fetchProductsData = useCallback(async (brandId, branchId, initialLoad = true, searchModeParam = false, searchTermValueParam = '') => {
-    console.log(`--- Iniciando fetchProductsData (SRC Method) ---`);
-    console.log(`Debug - isLoadingProducts (antes de la guardia): ${isLoadingProducts}`);
-    console.log(`Debug - isFetchingRef.current (antes de la guardia): ${isFetchingRef.current}`);
-    console.log(`Brand ID: ${brandId}, Branch ID: ${branchId}, Initial Load: ${initialLoad}, Search Mode Param: ${searchModeParam}, Search Term Param: "${searchTermValueParam}"`);
 
     // Guardia con useRef para evitar llamadas redundantes asíncronas
     if (isFetchingRef.current) {
-      console.log("Abortando fetchProductsData: Una operación de carga ya está en curso (isFetchingRef).");
       return;
     }
 
     if (!brandId || !branchId) {
-      console.log("Abortando fetchProductsData: IDs de marca o sucursal inválidos.");
       return;
     }
 
@@ -302,7 +297,6 @@ const Supermercados = () => {
       liveSearchActiveRef.current = false;
 
       currentDataSourceUsed = 'Local (Productos - Public)';
-      console.log(`Cargando productos para ${brandId}/${branchId} desde archivos locales (public)...`);
 
       if (initialLoad || (isSearching && filteredLocalProductsRef.current.length === 0) || (!isSearching && allLocalProductsLoadedRef.current.length === 0)) {
         try {
@@ -322,10 +316,11 @@ const Supermercados = () => {
             sucursal_nombre: selectedBranch?.nombre_sucursal || 'Desconocida'
           }));
 
-          console.log(`Local: Se cargaron ${allLocalProductsLoadedRef.current.length} productos para la sucursal ${branchId} desde ${jsonUrl}.`);
         } catch (localError) {
           console.error(`Error al cargar productos locales para ${brandId}/${branchId}:`, localError);
-          setError("Error: No se pudieron cargar productos. (Archivo de sucursal no encontrado)");
+          setError(LIVE_SEARCH_BRANDS.includes(liveBrandId)
+            ? 'No pudimos consultar los precios en este momento. Intentá de nuevo en unos minutos.'
+            : 'No hay precios disponibles para esta sucursal. Probá con otra.');
           allLocalProductsLoadedRef.current = [];
           setHasMoreProducts(false);
           isFetchingRef.current = false;
@@ -340,7 +335,6 @@ const Supermercados = () => {
           productsToWorkWith = applySearchFilter(allLocalProductsLoadedRef.current, searchTermValueParam);
           filteredLocalProductsRef.current = productsToWorkWith;
           localPaginationIndexRef.current = 0;
-          console.log(`Local: Filtrados ${filteredLocalProductsRef.current.length} productos para búsqueda: "${searchTermValueParam}"`);
         } else {
           productsToWorkWith = filteredLocalProductsRef.current;
         }
@@ -375,7 +369,7 @@ const Supermercados = () => {
 
     } catch (error) {
       console.error(`Error general al cargar productos para ${brandId}/${branchId}:`, error);
-      setError(`Error al cargar productos: ${error.message}.`);
+      setError('No se pudieron cargar los productos. Revisá tu conexión e intentá de nuevo.');
       setProductsToDisplay([]);
       setHasMoreProducts(false);
     } finally {
@@ -387,9 +381,7 @@ const Supermercados = () => {
 
   // Este useEffect para selectedBrand solo debería llamar a fetchAndSetBranch
   useEffect(() => {
-    console.log("useEffect [selectedBrand]: selectedBrand ha cambiado.");
     if (selectedBrand) {
-      console.log("Debug - Marca seleccionada. Iniciando búsqueda de sucursal.");
       fetchAndSetBranch(selectedBrand);
     } else {
       setSelectedBranch(null);
@@ -403,24 +395,18 @@ const Supermercados = () => {
       setIsSearching(false);
       setSearchTerm('');
       setError(null);
-      console.log("Debug - selectedBrand es null, estados limpios.");
     }
   }, [selectedBrand, fetchAndSetBranch]);
 
   // Este useEffect para selectedBranch solo debería disparar la carga inicial de productos
   useEffect(() => {
-    console.log("useEffect [selectedBranch]: selectedBranch ha cambiado.");
     if (selectedBranch && selectedBrand) {
       if (!selectedBranch.id_sucursal) {
         console.warn("Debug - selectedBranch.id_sucursal vacío o inválido. Abortando carga.");
-        setError("Error: Sucursal seleccionada inválida.");
+        setError('La sucursal elegida no es válida. Probá con otra.');
         return;
       }
 
-      console.log("Debug - Sucursal y Marca seleccionadas. Se espera la búsqueda para cargar productos.");
-      // Hay una sucursal válida seleccionada: limpiar cualquier error previo
-      // (p.ej. el de "no se encontró sucursal" que pudo haberse seteado
-      // mientras la búsqueda de sucursal todavía estaba en curso).
       setError(null);
       // Reiniciar estados relevantes para una nueva selección de sucursal
       setProductsToDisplay([]);
@@ -445,8 +431,6 @@ const Supermercados = () => {
       setHasMoreProducts(true);
       setIsSearching(false);
       setSearchTerm('');
-      setError("No se pudo encontrar una sucursal para la marca seleccionada.");
-      console.log("Debug - selectedBranch es null pero selectedBrand está. Mostrar error.");
     } else if (!selectedBrand && !selectedBranch) {
       setProductsToDisplay([]);
       allLocalProductsLoadedRef.current = [];
@@ -458,27 +442,22 @@ const Supermercados = () => {
       setIsSearching(false);
       setSearchTerm('');
       setError(null);
-      console.log("Debug - Ni selectedBrand ni selectedBranch, estados limpios.");
     }
   }, [selectedBranch, selectedBrand]); // Eliminada fetchProductsData de las dependencias ya que no se llama directamente
 
   const handleSelectBrand = (brand) => {
-    console.log(`handleSelectBrand: Marca seleccionada: ${brand.nombre}`);
     setSelectedBrand(brand);
   };
 
   const handleSearch = () => {
-    console.log(`handleSearch: Término: "${searchTerm}"`);
     if (!selectedBranch) {
       setProductsToDisplay([]);
-      setError("Selecciona una sucursal para buscar productos.");
-      console.log("handleSearch: No hay sucursal seleccionada. Abortando búsqueda.");
+      setError('Elegí una sucursal para buscar productos.');
       return;
     }
 
     const term = searchTerm.trim();
     if (!term) {
-      console.log("handleSearch: Término de búsqueda vacío. Volviendo a la carga normal (lista vacía).");
       setIsSearching(false);
       setProductsToDisplay([]); // Limpiar y dejar vacío si no hay término
       lastVisibleProductRef.current = null;
@@ -510,16 +489,9 @@ const Supermercados = () => {
   };
 
   const handleLoadMore = () => {
-    console.log(`handleLoadMore: Intentando cargar más. isLoadingProducts: ${isLoadingProducts}, hasMoreProducts: ${hasMoreProducts}`);
     // CAMBIO: Usar isFetchingRef.current para la guardia más estricta
     if (!isFetchingRef.current && hasMoreProducts && selectedBrand && selectedBranch) {
       fetchProductsData(selectedBrand.id, selectedBranch.id_sucursal, false, isSearching, searchTerm.trim());
-    } else if (!hasMoreProducts) {
-      console.log("handleLoadMore: Ya no hay más productos para cargar.");
-    } else if (isFetchingRef.current) { // CAMBIO: Usar isFetchingRef.current aquí
-      console.log("handleLoadMore: Ya se está cargando, esperando...");
-    } else if (!selectedBrand || !selectedBranch) {
-      console.log("handleLoadMore: No hay marca o sucursal seleccionada.");
     }
   };
 
@@ -528,47 +500,48 @@ const Supermercados = () => {
     return code.replace(/^0+/, '');
   };
 
-  const onScanSuccess = useCallback((decodedText, decodedResult) => {
-    console.log(`Code scanned = ${decodedText}`, decodedResult);
+  const onScanSuccess = useCallback((decodedText) => {
 
     // Stop scanning
     setShowScanner(false);
 
     const normalizedScannedCode = normalizeCode(decodedText);
-    console.log(`Normalized scanned code: ${normalizedScannedCode}`);
 
     if (!selectedBrand || !selectedBranch) {
-      showErrorAlert('Falta seleccionar sucursal', 'Por favor, selecciona un supermercado y sucursal primero.');
+      showErrorAlert('Falta elegir la sucursal', 'Elegí un supermercado y una sucursal antes de escanear.');
       return;
     }
 
     const brandId = selectedBrand.id.toLowerCase();
     const branchId = selectedBranch.id_sucursal || selectedBranch.id;
 
-    console.log(`Buscando producto en: ${brandId}, Sucursal: ${branchId}`);
 
     const searchProduct = async () => {
-      const isLiveSupported = ['carrefour', 'dia', 'changomas'].includes(brandId);
+      const isLiveSupported = LIVE_SEARCH_BRANDS.includes(brandId);
 
       // 1. Try real-time API lookup first (with caching) if the selected brand supports live API
       if (isLiveSupported) {
         try {
           const apiProduct = await fetchProductByEan(decodedText, brandId);
           if (apiProduct) {
-            const resolvedCat = await resolveProductCategory(apiProduct.categories, categories, brandId, addCategory);
-            const brandLabel = brandId === 'dia' ? 'Día' : (brandId === 'changomas' ? 'Chango Más' : 'Carrefour');
+            const resolvedCat = resolveProductCategory(apiProduct.categories, categories, brandId);
+            const brandLabel = BRAND_LABELS[brandId];
             const result = {
               id: `${apiProduct.ean}-${apiProduct.productId || '0'}`,
               nombre: apiProduct.nombre,
               precio: apiProduct.precio_original || apiProduct.valor,
+              precio_oferta: apiProduct.precio_original ? apiProduct.valor : null,
               mejor_precio: apiProduct.valor,
+              // La API solo devuelve productos con una oferta activa; sin esto la
+              // tarjeta decía "Sin stock" y no dejaba agregarlo a la lista.
+              stock: true,
               mejor_precio_tipo: apiProduct.precio_original ? 'Descuento' : 'Precio Regular',
               promo1_leyenda: apiProduct.promo_leyenda || '',
               supermercado_marca: brandLabel,
               sucursal_nombre: selectedBranch.nombre_sucursal || `${brandLabel} Online`,
               imagen_url: apiProduct.imageUrl,
-              category: resolvedCat ? resolvedCat.id : 'otros',
-              icon: resolvedCat ? resolvedCat.icon : '🛒'
+              category: resolvedCat.id,
+              icon: resolvedCat.icon
             };
             setScannedProducts([result]);
             return;
@@ -602,12 +575,12 @@ const Supermercados = () => {
           };
           setScannedProducts([result]);
         } else {
-          showErrorAlert('Producto no encontrado', `No se encontró el producto en esta sucursal: ${decodedText}`);
+          showErrorAlert('Producto no encontrado', `No hay información para el código ${decodedText} en esta sucursal.`);
           setScannedProducts([]);
         }
       } catch (e) {
         console.error("Error buscando producto escaneado:", e);
-        showErrorAlert('Error', `Error al buscar el producto: ${e.message}`);
+        showErrorAlert('Producto no encontrado', `No pudimos encontrar el código ${decodedText} en esta sucursal.`);
         setScannedProducts([]);
       }
     };
@@ -627,33 +600,29 @@ const Supermercados = () => {
       try {
         await html5QrCode.stop();
         html5QrCode.clear();
-      } catch (err) {
-        console.log("Scanner was not running or failed to stop", err);
-      }
+      } catch (err) { /* la cámara ya estaba detenida */ }
 
       const decodedText = await html5QrCode.scanFileV2(file, true);
       onScanSuccess(decodedText.decodedText, decodedText);
     } catch (err) {
       console.error("Error scanning file:", err);
-      showErrorAlert('No se detectó el código', 'No se pudo detectar un código de barras en la imagen. Intenta con una imagen más clara.');
+      showErrorAlert('No se detectó el código', 'No se pudo detectar un código de barras en la imagen. Probá con una más nítida.');
     }
   };
 
   const scannerRef = useBarcodeScanner(showScanner, onScanSuccess, (err) => {
     console.error("Error starting scanner:", err);
-    let userMsg = `No se pudo iniciar la cámara.`;
+    let userMsg = 'Cerrá otras apps que la estén usando e intentá de nuevo.';
 
     if (err.name === 'NotReadableError' || err.message?.includes('NotReadableError')) {
-      userMsg = "La cámara parece estar en uso por otra aplicación (Zoom, Meet, etc.) o hay un fallo de hardware. Cierra otras apps y recarga.";
+      userMsg = "La cámara parece estar en uso por otra aplicación (Zoom, Meet, etc.) o hay un fallo de hardware. Cerrá otras apps y recargá.";
     } else if (err.name === 'NotAllowedError' || err.message?.includes('Permission denied')) {
-      userMsg = "Permiso denegado. Habilita el acceso a la cámara en el navegador.";
+      userMsg = "Permiso denegado. Habilitá el acceso a la cámara en el navegador.";
     } else if (err.name === 'NotFoundError') {
       userMsg = "No se encontró ninguna cámara.";
-    } else {
-      userMsg += ` Detalles: ${err.message || err}`;
     }
 
-    showErrorAlert('Error de cámara', `${userMsg} (Asegúrate de usar HTTPS si no es localhost)`);
+    showErrorAlert('No se pudo iniciar la cámara', userMsg);
     setShowScanner(false);
   });
 
@@ -677,38 +646,23 @@ const Supermercados = () => {
 
   return (
     <div className="supermercados-container">
-      <div className="supermercados-header" style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '20px' }}>
+      <div className="page-header">
         <Button
           onClick={() => navigate('/')}
           variant="secondary"
           className="back-button-circle"
-          title="Volver a Mi Lista"
-          style={{
-            minWidth: '42px',
-            width: '42px',
-            height: '42px',
-            padding: 0,
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            boxShadow: 'none',
-            border: '1px solid var(--border-color)'
-          }}
+          title="Volver a mi lista"
         >
           <ArrowLeft size={20} strokeWidth={2.5} />
         </Button>
-        <h2 style={{ margin: 0, fontSize: '1.8rem', textAlign: 'left', color: 'var(--primary-dark-color)' }}>
-          Supermercados
-        </h2>
+        <h2>Supermercados</h2>
       </div>
 
       {/* Scanner Modal */}
       {showScanner && (
         <ScannerView>
           <Button onClick={handleCloseScanner} variant="secondary">
-            Cerrar Escáner
+            Cerrar escáner
           </Button>
           <input
             type="file"
@@ -728,9 +682,9 @@ const Supermercados = () => {
 
       {/* Scanned Results Modal/Overlay */}
       {scannedProducts.length > 0 && !showScanner && (
-        <div className="scanner-modal-overlay">
-          <div className="scanner-modal-content results-content">
-            <h3>Productos Encontrados</h3>
+        <div className="scanner-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="scan-results-title">
+          <div className="scanner-modal-content">
+            <h3 id="scan-results-title">Producto encontrado</h3>
             <div className="scanned-products-list">
               {scannedProducts.map((product, index) => (
                 <div key={index} className="scanned-product-item">
@@ -742,33 +696,35 @@ const Supermercados = () => {
                 </div>
               ))}
             </div>
-            <Button onClick={() => setScannedProducts([])} variant="primary" style={{ marginTop: '20px' }}>
-              Cerrar Resultados
+            <Button onClick={() => setScannedProducts([])} variant="secondary">
+              Cerrar
             </Button>
           </div>
         </div>
       )}
 
       <div className="supermarket-slider-wrapper">
-        <h3>Selecciona un Supermercado:</h3>
+        <h3>Elegí un supermercado</h3>
         {isLoadingBrands ? (
           <BrandGridSkeleton count={6} />
         ) : (
           <div className="supermarket-slider">
             {allBrandsFirebase.length > 0 ? (
               allBrandsFirebase.map(brand => (
-                <div
+                <button
+                  type="button"
                   key={brand.id}
+                  aria-pressed={selectedBrand?.id === brand.id}
                   className={`supermarket-card ${selectedBrand && selectedBrand.id === brand.id ? 'active' : ''}`}
                   onClick={() => handleSelectBrand(brand)}
                 >
                   {brand.logo ? (
-                    <img src={brand.logo} alt={brand.nombre} className="supermarket-logo" />
+                    <img src={brand.logo} alt="" className="supermarket-logo" />
                   ) : (
                     <div className="supermarket-logo-placeholder">{brand.nombre.charAt(0).toUpperCase()}</div>
                   )}
-                  <p className="supermarket-name">{brand.nombre}</p>
-                </div>
+                  <span className="supermarket-name">{brand.nombre}</span>
+                </button>
               ))
             ) : (
               <p className="no-data-message">No se encontraron marcas de supermercados.</p>
@@ -781,45 +737,33 @@ const Supermercados = () => {
         <div className="supermercados-list">
           {selectedBrand ? (
             <>
-              <div className="branch-selector-container" style={{ marginBottom: '15px' }}>
-                <h3>
-                  Precios en{' '}
-                  {selectedBrand.nombre}
-                </h3>
+              <div className="branch-selector-container">
+                <h3>Precios en {selectedBrand.nombre}</h3>
+
+                {isLoadingBranches && (
+                  <p className="live-search-note" role="status">Buscando la sucursal más cercana...</p>
+                )}
 
                 {availableBranches.length > 0 && (
-                  <div className="branch-selection-controls" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div>
 
                     <div className="custom-dropdown-container" ref={branchDropdownRef}>
-                      <label id="branch-select-label" style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Sucursal:</label>
-                      <div
+                      <span id="branch-select-label" className="branch-select-label">Sucursal</span>
+                      <button
+                        type="button"
                         className="dropdown-trigger"
-                        role="button"
-                        tabIndex={0}
                         aria-haspopup="listbox"
                         aria-expanded={isBranchDropdownOpen}
-                        aria-labelledby="branch-select-label"
+                        aria-labelledby="branch-select-label branch-select-value"
                         onClick={() => setIsBranchDropdownOpen(!isBranchDropdownOpen)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setIsBranchDropdownOpen(!isBranchDropdownOpen);
-                          }
-                        }}
                       >
-                        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {selectedBranch ? (() => {
-                            let label = selectedBranch.direccion_sucursal || selectedBranch.nombre_sucursal || `Sucursal ${selectedBranch.id_sucursal}`;
-                            const idPrefixPattern = new RegExp(`^${selectedBranch.id_sucursal}\\s*[-–]?\\s*`, 'i');
-                            label = label.replace(idPrefixPattern, '');
-                            const distStr = (selectedBranch.distance !== undefined && selectedBranch.distance !== null && selectedBranch.distance !== Infinity)
-                              ? ` (${selectedBranch.distance.toFixed(1)} km)`
-                              : '';
-                            return `${selectedBranch.id_sucursal} - ${label.toUpperCase()}${distStr}`;
-                          })() : 'Seleccione una sucursal...'}
+                        <span id="branch-select-value">
+                          {selectedBranch
+                            ? `${selectedBranch.id_sucursal} - ${getBranchLabel(selectedBranch)}${hasDistance(selectedBranch) ? ` (${selectedBranch.distance.toFixed(1)} km)` : ''}`
+                            : 'Elegí una sucursal...'}
                         </span>
-                        <span style={{ marginLeft: '10px' }}>▼</span>
-                      </div>
+                        <ChevronDown size={18} aria-hidden="true" />
+                      </button>
 
                       {isBranchDropdownOpen && (
                         <div className="dropdown-menu">
@@ -827,7 +771,7 @@ const Supermercados = () => {
                             <input
                               autoFocus
                               className="dropdown-search-input"
-                              placeholder="🔍 Buscar sucursal..."
+                              placeholder="Buscar sucursal..."
                               aria-label="Buscar sucursal"
                               value={branchSearchTerm}
                               onChange={(e) => setBranchSearchTerm(e.target.value)}
@@ -843,10 +787,6 @@ const Supermercados = () => {
                                 return text.includes(search);
                               })
                               .map((branch) => {
-                                let label = branch.direccion_sucursal || branch.nombre_sucursal || `Sucursal ${branch.id_sucursal}`;
-                                const idPrefixPattern = new RegExp(`^${branch.id_sucursal}\\s*[-–]?\\s*`, 'i');
-                                label = label.replace(idPrefixPattern, '');
-
                                 return (
                                   <div
                                     key={branch.id_sucursal}
@@ -868,11 +808,9 @@ const Supermercados = () => {
                                       setBranchSearchTerm('');
                                     }}
                                   >
-                                    <strong>{branch.id_sucursal}</strong> - {label.toUpperCase()}
-                                    {branch.distance !== undefined && branch.distance !== null && branch.distance !== Infinity && (
-                                      <span style={{ marginLeft: '8px', color: 'var(--primary-color)', fontSize: '0.9em' }}>
-                                        ({branch.distance.toFixed(1)} km)
-                                      </span>
+                                    <strong>{branch.id_sucursal}</strong> - {getBranchLabel(branch)}
+                                    {hasDistance(branch) && (
+                                      <span className="dropdown-item-distance">{branch.distance.toFixed(1)} km</span>
                                     )}
                                   </div>
                                 );
@@ -883,8 +821,8 @@ const Supermercados = () => {
                               const text = `${branch.id_sucursal} ${branch.direccion_sucursal || ''} ${branch.nombre_sucursal || ''}`.toLowerCase();
                               return text.includes(search);
                             }).length === 0 && (
-                                <div className="dropdown-item" style={{ cursor: 'default', color: 'var(--text-color-light)' }}>
-                                  No se encontraron resultados
+                                <div className="dropdown-empty">
+                                  No encontramos esa sucursal
                                 </div>
                               )}
                           </div>
@@ -896,7 +834,7 @@ const Supermercados = () => {
                 )}
               </div>
 
-              {error && <p className="error-message">{error}</p>}
+              {error && <p className="supermercados-error" role="alert">{error}</p>}
 
               {LIVE_SEARCH_BRANDS.includes(selectedBrand.id.toLowerCase()) && (
                 <p className="live-search-note">
@@ -908,7 +846,10 @@ const Supermercados = () => {
                 <Input
                   id="busquedaSuper"
                   name="busquedaSuper"
-                  type="text"
+                  type="search"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  aria-label="Buscar producto"
                   placeholder="Buscar producto..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -918,18 +859,19 @@ const Supermercados = () => {
                 <div className="product-search-bar-actions">
                   <Button
                     onClick={handleSearch}
-                    size="small"
                     variant="primary"
-                    disabled={!selectedBranch || isLoadingProducts}
+                    icon={<Search size={18} />}
+                    disabled={!selectedBranch || isLoadingProducts || !searchTerm.trim()}
                   >
                     Buscar
                   </Button>
                   <Button
                     onClick={() => setShowScanner(true)}
-                    size="small"
                     variant="secondary"
+                    icon={<ScanBarcode size={18} />}
+                    disabled={!selectedBranch}
                   >
-                    📷 Escanear
+                    Escanear
                   </Button>
                   {isSearching && (
                     <Button
@@ -941,10 +883,7 @@ const Supermercados = () => {
                         localPaginationIndexRef.current = 0;
                         filteredLocalProductsRef.current = [];
                         setHasMoreProducts(true);
-                        // CAMBIO: Al limpiar, no se carga nada, solo se espera la nueva búsqueda
-                        // fetchProductsData(selectedBrand.id, selectedBranch.id_sucursal, true, false, '');
                       }}
-                      size="small"
                       variant="secondary"
                     >
                       Limpiar
@@ -974,14 +913,14 @@ const Supermercados = () => {
                     ))}
                   </div>
                 ) : (
-                  searchTerm.trim() !== '' && selectedBranch && !isLoadingProducts ? (
-                    <p className="no-products-message">
-                      No se encontraron productos para "{searchTerm}" {liveSearchActiveRef.current ? `en la web de ${selectedBrand.nombre}` : 'en esta sucursal'}.
+                  isSearching && searchTerm.trim() !== '' && selectedBranch && !error ? (
+                    <p className="supermercados-message">
+                      No encontramos productos para "{searchTerm.trim()}" {liveSearchActiveRef.current ? `en la web de ${selectedBrand.nombre}` : 'en esta sucursal'}.
                     </p>
                   ) : (
-                    <p className="no-products-message">
-                      {selectedBranch ? 'Utiliza la barra de búsqueda para encontrar productos.' : 'Selecciona un supermercado para ver los precios.'}
-                    </p>
+                    selectedBranch && !error && (
+                      <p className="supermercados-message">Buscá o escaneá un producto para ver su precio.</p>
+                    )
                   )
                 )
               )}
@@ -990,23 +929,22 @@ const Supermercados = () => {
                 <Button
                   onClick={handleLoadMore}
                   disabled={isLoadingProducts}
-                  size="medium"
                   variant="secondary"
-                  style={{ marginTop: '20px' }}
+                  className="load-more-button"
                 >
                   {isLoadingProducts ? 'Cargando...' : 'Mostrar más productos'}
                 </Button>
               )}
               {!hasMoreProducts && productsToDisplay.length > 0 && !isLoadingProducts && (
-                <p className="no-more-products-message">No hay más productos para cargar.</p>
+                <p className="no-more-products-message">No hay más resultados.</p>
               )}
             </>
           ) : (
-            <p className="select-supermarket-message">Por favor, selecciona un supermercado para empezar.</p>
+            <p className="supermercados-message">{error || 'Elegí un supermercado para ver sus precios.'}</p>
           )}
         </div>
       </div>
-    </div >
+    </div>
   );
 };
 

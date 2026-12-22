@@ -50,8 +50,12 @@ function AuthPage() {
         setError('Este correo electrónico ya está registrado.');
       } else if (err.code === 'auth/weak-password') {
         setError('La contraseña debe tener al menos 6 caracteres.');
+      } else if (err.code === 'auth/too-many-requests') {
+        setError('Demasiados intentos. Esperá unos minutos y volvé a probar.');
+      } else if (err.code === 'auth/network-request-failed') {
+        setError('No hay conexión. Revisá tu internet e intentá de nuevo.');
       } else {
-        setError('Error al autenticar. Por favor, inténtalo de nuevo.');
+        setError('Error al autenticar. Intentá de nuevo.');
         console.error('Error de autenticación:', err);
       }
     } finally {
@@ -71,10 +75,11 @@ function AuthPage() {
       } else if (err.code === 'auth/account-exists-with-different-credential') {
         setError('Ese correo ya está registrado con otro método de inicio de sesión.');
       } else if (err.code === 'auth/unauthorized-domain') {
-        setError('Este sitio no está autorizado para iniciar sesión con Google. Agregá el dominio en Firebase Console > Authentication > Settings > Authorized domains.');
+        // Se arregla en Firebase Console > Authentication > Settings > Authorized domains.
+        setError('El inicio de sesión con Google no está disponible en este sitio. Usá tu email y contraseña.');
         console.error('Error de autenticación con Google:', err);
       } else {
-        setError('No se pudo iniciar sesión con Google. Por favor, inténtalo de nuevo.');
+        setError('No se pudo iniciar sesión con Google. Intentá de nuevo.');
         console.error('Error de autenticación con Google:', err);
       }
     } finally {
@@ -99,15 +104,15 @@ function AuthPage() {
         </div>
 
         <div className="auth-form-card">
-          <h2>{isLogin ? 'Bienvenido de nuevo' : 'Creá tu cuenta'}</h2>
+          <h1>{isLogin ? 'Bienvenido de nuevo' : 'Creá tu cuenta'}</h1>
           <p className="auth-form-subtitle">
             {isLogin ? 'Iniciá sesión para ver tus listas' : 'Registrate para empezar a organizar tus compras'}
           </p>
 
           {error && (
-            <p className="auth-error">
-              <AlertCircle size={16} />
-              {error}
+            <p className="auth-error" role="alert">
+              <AlertCircle size={16} aria-hidden="true" />
+              <span>{error}</span>
             </p>
           )}
 
@@ -142,14 +147,14 @@ function AuthPage() {
                 className="auth-password-toggle"
                 onClick={() => setShowPassword(!showPassword)}
                 title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                tabIndex={-1}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
 
             <Button type="submit" disabled={loading || googleLoading} variant="primary" className="auth-submit-btn" size="large">
-              {loading ? 'Cargando...' : (isLogin ? 'Iniciar Sesión' : 'Registrarse')}
+              {loading ? 'Cargando...' : (isLogin ? 'Iniciar sesión' : 'Registrarse')}
             </Button>
           </form>
 
@@ -171,9 +176,9 @@ function AuthPage() {
 
           <p className="toggle-auth">
             {isLogin ? '¿No tenés una cuenta?' : '¿Ya tenés una cuenta?'}
-            <span onClick={() => { setIsLogin(!isLogin); setError(''); }} className="toggle-auth-link">
-              {isLogin ? ' Registrate' : ' Iniciá sesión'}
-            </span>
+            <button type="button" onClick={() => { setIsLogin(!isLogin); setError(''); }} className="toggle-auth-link">
+              {isLogin ? 'Registrate' : 'Iniciá sesión'}
+            </button>
           </p>
         </div>
       </div>
