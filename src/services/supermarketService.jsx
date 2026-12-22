@@ -75,7 +75,7 @@ export const normalizeEan = (code) => {
 };
 
 /**
- * Rutas del proxy local configuradas en setupProxy.js
+ * Rutas del proxy local configuradas en vite.config.mjs
  * El servidor de desarrollo de React redirige estas rutas a los dominios reales.
  */
 const PROXY_PATHS = {
@@ -116,7 +116,7 @@ const fetchFromBrandApi = async ({ brandKey, apiPath, proxyQuery }) => {
   const strategies = [
     // 1. Vercel Serverless Function (funciona en Vercel producción)
     { label: 'Serverless Proxy', getUrl: () => `/api/supermarket-proxy?brand=${brandKey}&${proxyQuery}` },
-    // 2. Proxy local (setupProxy.js en desarrollo, nginx en Docker)
+    // 2. Proxy local (vite.config.mjs en desarrollo, nginx en Docker)
     { label: 'Dev Proxy', getUrl: () => `${PROXY_PATHS[brandKey]}${apiPath}` },
   ];
 

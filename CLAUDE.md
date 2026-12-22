@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-SuperLista is a mobile-first PWA (Create React App) for managing supermarket shopping lists: add products manually or by scanning a barcode, browse live prices at Carrefour/Día/ChangoMas/Coto/Vea/Jumbo/Easy, and compare which supermarket is cheapest for the current list. Data persists per-user in Firebase Realtime Database.
+SuperLista is a mobile-first PWA (Vite + React) for managing supermarket shopping lists: add products manually or by scanning a barcode, browse live prices at Carrefour/Día/ChangoMas/Coto/Vea/Jumbo/Easy, and compare which supermarket is cheapest for the current list. Data persists per-user in Firebase Realtime Database.
 
 ## Commands
 
@@ -12,15 +12,17 @@ SuperLista is a mobile-first PWA (Create React App) for managing supermarket sho
 npm install          # install dependencies
 npm start             # dev server on http://localhost:3000
 npm run build          # production build to build/
-npm test               # Jest + React Testing Library, interactive watch mode
-npm test -- --watchAll=false --testPathPattern=App.test.js   # run a single test file, non-interactively
+npm test               # Vitest + React Testing Library, single run
+npm run test:watch     # watch mode
+npx vitest run src/App.test.jsx   # run a single test file
+npm run lint           # ESLint
 npm run data:copy      # copy scraped supermarket JSON from src/data/ into public/data/ (see "Local supermarket data" below)
-npm run start-https    # dev server with HTTPS=true (needed to test the camera-based barcode scanner over LAN/on a phone)
+npm run start-https    # dev server with a self-signed certificate (needed to test the camera-based barcode scanner over LAN/on a phone)
 ```
 
 Docker (alternative to a local Node install): `docker-compose up` builds and runs the dev server on port 3000 with the source tree bind-mounted for hot reload; requires a `.env` file (see below).
 
-There is no separate lint script; ESLint runs as part of `react-scripts start`/`build` via the `react-app` config in `package.json`.
+Node 24 is the deployment target (`engines` in `package.json`).
 
 ## Environment setup
 
@@ -34,7 +36,7 @@ REACT_APP_FIREBASE_STORAGE_BUCKET=
 REACT_APP_FIREBASE_MESSAGING_SENDER_ID=
 REACT_APP_FIREBASE_APP_ID=
 ```
-`.env.test` in the repo shows the expected shape (values are for the project's own Firebase instance — a Firebase web API key is not a secret, security comes from Realtime Database rules). Never re-add `DANGEROUSLY_DISABLE_HOST_CHECK=true`; it was removed as a security fix (DNS-rebinding exposure on the dev server).
+`.env.test` in the repo shows the expected shape (values are for the project's own Firebase instance — a Firebase web API key is not a secret, security comes from Realtime Database rules). The `REACT_APP_` prefix is kept on purpose through `envPrefix` in `vite.config.mjs`, read via `import.meta.env`. Never disable the dev server host check (`server.allowedHosts: true`); it protects against DNS rebinding.
 
 `api/supermarket-proxy.js` (the Vercel serverless proxy) additionally reads `ALLOWED_ORIGIN` to restrict CORS — set it to the deployed domain(s) in Vercel's project settings, comma-separated for multiple.
 
@@ -72,7 +74,7 @@ The `scripts/` directory holds one-off Node scripts (not run automatically) that
 ### Live price lookups (barcode scanning)
 
 Scanning a barcode (`html5-qrcode`) tries a live EAN lookup first for the brands with a working API (`LIVE_SEARCH_BRANDS`: Carrefour, Día, ChangoMas, Jumbo, Vea), then falls back to the static branch JSON above:
-- **Dev**: `src/setupProxy.js` proxies `/proxy-api/{brand}` to each brand's site via `http-proxy-middleware` (avoids CORS). It and `nginx.conf` (Docker) only let through GETs to the product-search path; never widen them to the whole site.
+- **Dev**: `server.proxy` in `vite.config.mjs` proxies `/proxy-api/{brand}` to each brand's site (avoids CORS). It and `nginx.conf` (Docker) only let through GETs to the product-search path; never widen them to the whole site.
 - **Prod (Vercel)**: `api/supermarket-proxy.js` is a serverless function that does the same via `/api/supermarket-proxy?brand=...&ean=...`, with an `ALLOWED_ORIGIN` CORS allowlist and a 120-req/min-per-IP in-memory rate limit.
 - `src/services/supermarketService.js` calls whichever endpoint is live and caches results in `localStorage` (`superlista_{brand}_ean_cache`, TTL-based). Don't add public CORS proxies (corsproxy.io, allorigins): they were removed because they see every scan and can tamper with prices and names.
 

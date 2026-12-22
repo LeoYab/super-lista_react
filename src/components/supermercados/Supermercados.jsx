@@ -218,8 +218,6 @@ const Supermercados = () => {
 
           // ORDENAR sucursales por distancia (menor a mayor)
           localBranchesList.sort((a, b) => a.distance - b.distance);
-
-        } else {
         }
       } catch (gpsError) {
         console.warn("No se pudo obtener la ubicación o el usuario denegó el permiso. Se usará el orden por defecto.", gpsError);
@@ -270,7 +268,7 @@ const Supermercados = () => {
     setIsLoadingProducts(true);
     setError(null);
     let loadedProductsChunk = [];
-    let currentDataSourceUsed = 'Firestore';
+    let currentDataSourceUsed;
 
     try {
       // Si el supermercado tiene API pública, buscar directamente en su web.
@@ -445,7 +443,6 @@ const Supermercados = () => {
       setSearchTerm('');
       setError(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBranch, selectedBrand]); // Eliminada fetchProductsData de las dependencias ya que no se llama directamente
 
   const handleSelectBrand = (brand) => {
@@ -603,8 +600,7 @@ const Supermercados = () => {
       try {
         await html5QrCode.stop();
         html5QrCode.clear();
-      } catch (err) {
-      }
+      } catch (err) { /* la cámara ya estaba detenida */ }
 
       const decodedText = await html5QrCode.scanFileV2(file, true);
       onScanSuccess(decodedText.decodedText, decodedText);

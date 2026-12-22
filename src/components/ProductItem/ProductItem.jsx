@@ -152,14 +152,14 @@ const ProductItem = ({ producto, onEditar }) => {
               {Number(producto.precio_original) > Number(producto.valor) ? (
                 <div className="discount-price-stack">
                   <span className="original-price-strikethrough">
-                    Antes: {Number(producto.precio_original).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
+                    {producto.cantidad} × {Number(producto.precio_original).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
                   </span>
                   <span className="product-item-promo-price">
-                    Oferta: {formattedPrice}
+                    Oferta: {producto.cantidad} × {formattedPrice}
                   </span>
                 </div>
               ) : (
-                <span className="product-item-unit-detail">Unidad: {formattedPrice}</span>
+                <span className="product-item-unit-detail">{producto.cantidad} × {formattedPrice}</span>
               )}
             </div>
             {producto.promo_leyenda && (
@@ -170,7 +170,6 @@ const ProductItem = ({ producto, onEditar }) => {
 
         {/* Right content - quantity and total */}
         <div className="product-item-right-content">
-          <span className="product-item-quantity-text">{producto.cantidad} {Number(producto.cantidad) === 1 ? 'unidad' : 'unidades'}</span>
           <span className="product-item-total-price">{formattedTotal}</span>
         </div>
 
