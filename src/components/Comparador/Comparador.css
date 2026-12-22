@@ -12,50 +12,6 @@
   overflow-x: hidden;
 }
 
-/* ─── Header ─────────────────────────────────────────── */
-.comparador-header {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  gap: var(--spacing-md);
-  padding-bottom: var(--spacing-md);
-  border-bottom: 2px solid var(--border-color);
-}
-
-.header-title-wrapper {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-}
-
-.header-decor-bar {
-  display: inline-block;
-  width: 5px;
-  height: 26px;
-  border-radius: 4px;
-  background: var(--primary-color);
-  flex-shrink: 0;
-}
-
-.comparador-header h2 {
-  font-family: var(--font-family-display);
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--text-color-primary);
-  letter-spacing: -0.01em;
-  margin: 0;
-}
-
-.back-list-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  border-radius: var(--border-radius-full) !important;
-  padding: 8px 16px !important;
-}
-
 /* ─── GPS Status Card ────────────────────────────────── */
 .gps-status-card {
   display: flex;
@@ -122,7 +78,7 @@
 }
 
 .gps-icon {
-  font-size: 1rem;
+  flex-shrink: 0;
 }
 
 .gps-status-card p {
@@ -140,8 +96,9 @@
   border: 1px solid currentColor;
   color: inherit;
   border-radius: var(--border-radius-full);
-  padding: 4px 10px;
-  font-size: 0.75rem;
+  min-height: 36px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -149,69 +106,15 @@
   font-family: inherit;
 }
 
-.gps-reload-btn:hover {
-  background: var(--glass-bg-strong);
-  transform: scale(1.04);
+.gps-reload-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 
-/* ─── Quick Add Section ──────────────────────────────── */
-.quick-add-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-}
-
-.section-title-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.section-title-wrapper h3 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text-color-primary);
-}
-
-.section-subtitle {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--text-color-light);
-}
-
-.quick-add-form {
-  display: flex;
-  gap: var(--spacing-md);
-  align-items: flex-end;
-}
-
-.quick-add-form .input-group,
-.quick-add-form .name-group {
-  flex: 1;
-  min-width: 0;
-  margin-bottom: 0;
-}
-
-.quick-add-form .qty-input-group {
-  flex: 0 0 90px;
-}
-
-.quick-add-form .qty-input-group .input-group {
-  margin-bottom: 0;
-}
-
-.quick-add-btn {
-  height: 46px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-weight: 700;
-  border-radius: var(--border-radius) !important;
-  padding: 0 var(--spacing-lg) !important;
-  white-space: nowrap;
-  flex-shrink: 0;
+@media (hover: hover) and (pointer: fine) {
+  .gps-reload-btn:hover:not(:disabled) {
+    background: var(--glass-bg-strong);
+  }
 }
 
 /* ─── List / Results wrapper ─────────────────────────── */
@@ -333,10 +236,6 @@
   border-bottom: none;
 }
 
-.comparar-list-item:hover {
-  background-color: var(--input-bg-color);
-}
-
 .item-info {
   display: flex;
   align-items: center;
@@ -382,66 +281,6 @@
   font-weight: 600;
   white-space: nowrap;
   border: 1px solid var(--border-color);
-}
-
-.delete-item-btn {
-  background: none;
-  border: none;
-  color: var(--text-color-light);
-  cursor: pointer;
-  padding: 5px;
-  border-radius: 6px;
-  transition: all var(--transition-fast);
-  margin-left: var(--spacing-xs);
-  flex-shrink: 0;
-}
-
-.delete-item-btn:hover {
-  color: var(--danger-color);
-  background-color: var(--danger-light-color);
-  transform: scale(1.1);
-}
-
-/* ─── Search Button ──────────────────────────────────── */
-.search-cheapest-btn-wrapper {
-  padding-top: var(--spacing-sm);
-  display: flex;
-  justify-content: center;
-}
-
-.search-cheapest-btn {
-  width: 100%;
-  font-size: 1rem !important;
-  font-weight: 700 !important;
-  padding: 14px var(--spacing-xl) !important;
-  border-radius: var(--border-radius) !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  white-space: normal !important;
-  text-align: center;
-  background: var(--primary-solid-end) !important;
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--primary-solid-hover) 50%, transparent) !important;
-  transition: all 0.25s ease !important;
-}
-
-.search-cheapest-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--primary-solid-hover) 60%, transparent) !important;
-}
-
-.search-cheapest-btn:active:not(:disabled) {
-  transform: translateY(0px);
-}
-
-.search-cheapest-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.search-btn-icon {
-  font-size: 1.1rem;
 }
 
 /* ─── Results Card ───────────────────────────────────── */
@@ -556,7 +395,7 @@
 
 .status-badge.error {
   background-color: var(--danger-light-color);
-  color: var(--danger-color);
+  color: var(--danger-text-color);
 }
 
 .status-badge.pending {
@@ -616,7 +455,7 @@
 
 .winner-icon {
   font-size: 2.75rem;
-  animation: bounce 2.5s infinite;
+  animation: bounce 1.2s 1;
   flex-shrink: 0;
 }
 
@@ -629,7 +468,7 @@
   display: inline-block;
   font-size: 0.7rem;
   font-weight: 700;
-  background: var(--savings-color);
+  background: var(--savings-solid);
   color: white;
   border-radius: var(--border-radius-full);
   padding: 2px 10px;
@@ -687,15 +526,15 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  transition: all var(--transition-normal);
-  cursor: pointer;
+  transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
   position: relative;
 }
 
-.supermarket-rank-card:hover {
-  border-color: var(--primary-color);
-  box-shadow: 0 4px 20px color-mix(in srgb, var(--primary-color) 15%, transparent);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .supermarket-rank-card:hover {
+    border-color: var(--primary-color);
+    box-shadow: 0 4px 20px color-mix(in srgb, var(--primary-color) 15%, transparent);
+  }
 }
 
 .supermarket-rank-card.is-winner {
@@ -719,6 +558,12 @@
   align-items: center;
   gap: var(--spacing-sm);
   width: 100%;
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
 }
 
 @media (max-width: 480px) {
@@ -789,7 +634,7 @@
 .supermarket-rank-branch {
   font-size: 0.75rem;
   color: var(--text-color-light);
-  margin: 0;
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -835,7 +680,7 @@
 
 .ratio-low {
   background-color: var(--danger-light-color);
-  color: var(--danger-color);
+  color: var(--danger-text-color);
 }
 
 /* Expand chevron */
@@ -878,18 +723,10 @@
   gap: var(--spacing-sm);
   padding: 8px 4px;
   border-bottom: 1px solid var(--border-color-light);
-  border-radius: var(--border-radius-sm);
-  transition: background-color var(--transition-fast);
 }
 
 .details-product-row:last-of-type {
   border-bottom: none;
-}
-
-.details-product-row:hover {
-  background-color: var(--input-bg-color);
-  padding-left: 8px;
-  padding-right: 8px;
 }
 
 .details-left {
@@ -982,7 +819,7 @@
 
 .details-product-notfound {
   background-color: var(--danger-light-color);
-  color: var(--danger-color);
+  color: var(--danger-text-color);
   font-weight: 600;
   font-size: 0.78rem;
   padding: 3px 9px;
@@ -1007,7 +844,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: help;
 }
 
 /* ─── Apply Prices Button ────────────────────────────── */
@@ -1072,24 +908,6 @@
   .comparador-container {
     padding: var(--spacing-sm);
     gap: var(--spacing-md);
-  }
-
-  .comparador-header h2 {
-    font-size: 1.2rem;
-  }
-
-  .quick-add-form {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--spacing-sm);
-  }
-
-  .quick-add-form .qty-input-group {
-    flex: 1;
-  }
-
-  .quick-add-btn {
-    width: 100%;
   }
 
   .list-comparison-wrapper {

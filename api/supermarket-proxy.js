@@ -20,14 +20,23 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || 'http://localhost:3000')
 // No es robusto entre instancias frías, pero frena ráfagas de abuso baratas.
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 120;
+const MAX_TRACKED_IPS = 5000;
+const UPSTREAM_TIMEOUT_MS = 8000;
 const requestLog = new Map();
 
 function isRateLimited(ip) {
   const now = Date.now();
+  // Olvida las IPs inactivas para que el Map no crezca sin límite.
+  if (requestLog.size > MAX_TRACKED_IPS) {
+    for (const [key, times] of requestLog) {
+      if (now - times[times.length - 1] >= RATE_LIMIT_WINDOW_MS) requestLog.delete(key);
+    }
+  }
   const timestamps = (requestLog.get(ip) || []).filter(t => now - t < RATE_LIMIT_WINDOW_MS);
-  timestamps.push(now);
+  const limited = timestamps.length >= RATE_LIMIT_MAX;
+  if (!limited) timestamps.push(now);
   requestLog.set(ip, timestamps);
-  return timestamps.length > RATE_LIMIT_MAX;
+  return limited;
 }
 
 module.exports = async (req, res) => {
@@ -37,6 +46,11 @@ module.exports = async (req, res) => {
   }
   res.setHeader('Vary', 'Origin');
 
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return res.status(405).json({ error: 'Método no permitido' });
+  }
+
   const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
   if (isRateLimited(ip)) {
     return res.status(429).json({ error: 'Demasiadas solicitudes. Intentá de nuevo en un minuto.' });
@@ -45,7 +59,7 @@ module.exports = async (req, res) => {
   const { brand, ean, ft, from, to } = req.query;
 
   // Validaciones
-  if (!brand || !BRAND_URLS[brand]) {
+  if (typeof brand !== 'string' || !Object.hasOwn(BRAND_URLS, brand)) {
     return res.status(400).json({ error: 'Brand inválido. Usar: carrefour, dia, changomas, jumbo o vea' });
   }
 
@@ -65,7 +79,7 @@ module.exports = async (req, res) => {
     }
     apiUrl = `${baseUrl}/api/catalog_system/pub/products/search?ft=${encodeURIComponent(term)}&_from=${first}&_to=${last}&O=OrderByScoreDESC`;
   } else {
-    if (!ean || !/^\d+$/.test(ean)) {
+    if (typeof ean !== 'string' || !/^\d{1,14}$/.test(ean)) {
       return res.status(400).json({ error: 'EAN inválido' });
     }
     apiUrl = `${baseUrl}/api/catalog_system/pub/products/search?fq=alternateIds_Ean:${ean}`;
@@ -73,6 +87,7 @@ module.exports = async (req, res) => {
 
   try {
     const response = await fetch(apiUrl, {
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       headers: {
         'Accept': 'application/json',
         'User-Agent': 'SuperLista/1.0'

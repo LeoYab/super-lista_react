@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 
 import { useAuth, AuthProvider } from './context/AuthContext';
-import { subscribeToCategories, addCategory } from './services/firebaseService';
+import { subscribeToCategories } from './services/firebaseService';
 import { resolveProductCategory, getCategorySetForBrand, MAPPED_BRANDS, CATEGORY_BRANDS } from './utils/categoryMapping';
 import { getDistanceKm } from './utils/geo';
 import useScrollCollapse from './hooks/useScrollCollapse';
@@ -18,8 +18,7 @@ import ProductForm from './components/ProductForm/ProductForm';
 import ProductList from './components/ProductList/ProductList';
 import SidebarMenu from './components/SidebarMenu/SidebarMenu';
 import SearchBar from './components/SearchBar/SearchBar';
-// Redundant import removed
-
+import SplashScreen from './components/SplashScreen/SplashScreen';
 import Button from './components/Buttons/Button';
 import ScannerView from './components/BarcodeScanner/ScannerView';
 import CategoryFilter from './components/CategoryFilter/CategoryFilter';
@@ -27,12 +26,8 @@ import { ProductListSkeleton } from './components/Skeleton/Skeleton';
 
 import useBarcodeScanner from './hooks/useBarcodeScanner';
 import { ShoppingBag, MapPin, BarChart2, Plus, ScanBarcode, ExternalLink } from 'lucide-react';
-import { showErrorAlert, showSuccessToast } from './Notifications/NotificationsServices';
-import { fetchProductByEan } from './services/supermarketService';
-
-// Import local product data for scanner lookup
-// Unused import removed
-
+import { showErrorAlert, showLocationToast, showSuccessToast } from './Notifications/NotificationsServices';
+import { fetchProductByEan, BRAND_LABELS, LIVE_SEARCH_BRANDS } from './services/supermarketService';
 
 // Importa tus estilos
 import './App.css';
@@ -94,9 +89,7 @@ function MainAppContent() {
     if ("geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(position => {
         const { latitude, longitude } = position.coords;
-        console.log("Ubicación del usuario:", latitude, longitude);
-
-        const brandIds = ['carrefour', 'dia', 'changomas', 'jumbo', 'vea', 'vital', 'easy'];
+        const brandIds = ['carrefour', 'dia', 'changomas', 'jumbo', 'vea', 'easy'];
         const THRESHOLD_KM = 2.0;
 
         Promise.all(brandIds.map(async (brandId) => {
@@ -134,13 +127,10 @@ function MainAppContent() {
           if (validBranches.length > 0) {
             const nearestStore = validBranches[0];
             setDetectedSupermarket(nearestStore);
-            const logoUrl = getSupermarketLogoUrl(nearestStore.brandKey);
-            const placeHtml = logoUrl
-              ? `<img src="${logoUrl}" alt="${nearestStore.name}" style="height:28px;max-width:120px;object-fit:contain;" />`
-              : `<strong>${nearestStore.name}</strong>`;
-            showSuccessToast(
-              `<span style="display:inline-flex;align-items:center;gap:8px;">Estás en: ${placeHtml}</span>`
-            );
+            showLocationToast({
+              name: nearestStore.name,
+              logoUrl: getSupermarketLogoUrl(nearestStore.brandKey),
+            });
           }
         });
 
@@ -201,25 +191,22 @@ function MainAppContent() {
     return code.replace(/^0+/, '');
   };
 
-  const onScanSuccess = useCallback((decodedText, decodedResult) => {
-    console.log(`Code scanned = ${decodedText}`, decodedResult);
-
+  const onScanSuccess = useCallback((decodedText) => {
     // Stop scanning
     setShowScanner(false);
 
     const normalizedScannedCode = normalizeCode(decodedText);
-    console.log(`Normalized scanned code: ${normalizedScannedCode}`);
 
     const searchProduct = async () => {
       const activeBrand = detectedSupermarket ? detectedSupermarket.brandKey : 'carrefour';
-      const isLiveSupported = ['carrefour', 'dia', 'changomas'].includes(activeBrand);
+      const isLiveSupported = LIVE_SEARCH_BRANDS.includes(activeBrand);
 
       // 1. Try real-time API lookup first (with caching) if the brand supports live API
       if (isLiveSupported) {
         try {
           const apiProduct = await fetchProductByEan(decodedText, activeBrand);
           if (apiProduct) {
-            const resolvedCat = await resolveProductCategory(apiProduct.categories, categories, activeBrand, addCategory);
+            const resolvedCat = resolveProductCategory(apiProduct.categories, categories, activeBrand);
             setEditingProduct(prev => ({
               ...(prev || {}),
               nombre: apiProduct.nombre,
@@ -227,13 +214,12 @@ function MainAppContent() {
               precio_original: apiProduct.precio_original,
               promo_leyenda: apiProduct.promo_leyenda,
               promo_cantidad: apiProduct.promo_cantidad,
-              category: resolvedCat ? resolvedCat.id : prev?.category || 0,
-              icon: resolvedCat ? resolvedCat.icon : prev?.icon || '🛒',
+              category: resolvedCat.id,
+              icon: resolvedCat.icon,
               cantidad: prev ? prev.cantidad : 1,
             }));
             setShowProductForm(true);
-            const brandLabel = activeBrand === 'dia' ? 'Día' : (activeBrand === 'changomas' ? 'Chango Más' : 'Carrefour');
-            showSuccessToast(`Producto encontrado (${brandLabel} API): ${apiProduct.nombre}`);
+            showSuccessToast(`Encontrado en ${BRAND_LABELS[activeBrand]}: ${apiProduct.nombre}`);
             return;
           }
         } catch (err) {
@@ -247,7 +233,7 @@ function MainAppContent() {
         : [];
 
       if (brandIds.length === 0) {
-        showErrorAlert('Producto no encontrado', `No se encontró información para el código: ${decodedText}. Habilita el GPS o selecciona un supermercado.`);
+        showErrorAlert('Producto no encontrado', `No hay información para el código ${decodedText}. Podés activar el GPS para buscar en el supermercado donde estás, o agregarlo a mano.`);
         return;
       }
 
@@ -283,12 +269,12 @@ function MainAppContent() {
             cantidad: prev ? prev.cantidad : 1,
           }));
           setShowProductForm(true);
-          showSuccessToast(`Producto encontrado: ${foundProduct.nombre}`);
+          showSuccessToast(`Encontrado: ${foundProduct.nombre}`);
         } else {
-          showErrorAlert('Producto no encontrado', `No se encontró información para el código: ${decodedText} en esta sucursal.`);
+          showErrorAlert('Producto no encontrado', `No hay información para el código ${decodedText} en esta sucursal. Podés agregarlo a mano.`);
         }
       } catch (err) {
-        showErrorAlert('Error', `Ocurrió un error al buscar el producto.`);
+        showErrorAlert('No se pudo buscar el producto', 'Revisá tu conexión e intentá de nuevo.');
       }
     };
 
@@ -301,17 +287,17 @@ function MainAppContent() {
 
   useBarcodeScanner(showScanner, onScanSuccess, (err) => {
     console.error("Error starting scanner:", err);
-    let userMsg = `No se pudo iniciar la cámara.`;
+    let userMsg = 'Cerrá otras apps que la estén usando e intentá de nuevo.';
 
     if (err.name === 'NotReadableError' || err.message?.includes('NotReadableError')) {
       userMsg = "La cámara parece estar en uso por otra aplicación o hay un fallo de hardware.";
     } else if (err.name === 'NotAllowedError' || err.message?.includes('Permission denied')) {
-      userMsg = "Permiso denegado. Habilita el acceso a la cámara.";
+      userMsg = "Permiso denegado. Habilitá el acceso a la cámara en el navegador.";
     } else if (err.name === 'NotFoundError') {
       userMsg = "No se encontró ninguna cámara.";
     }
 
-    showErrorAlert('Error de Cámara', userMsg);
+    showErrorAlert('No se pudo iniciar la cámara', userMsg);
     setShowScanner(false);
   });
 
@@ -332,10 +318,30 @@ function MainAppContent() {
     return fromSaved.length > 0 ? fromSaved : categories;
   }, [categories, activeBrandKey]);
 
+  // The chips change with the active brand: drop a filter whose chip is gone,
+  // otherwise the list would look empty with nothing selected.
+  useEffect(() => {
+    if (selectedCategoryId !== '' && !activeCategories.some(c => c.id === selectedCategoryId)) {
+      setSelectedCategoryId('');
+    }
+  }, [activeCategories, selectedCategoryId]);
+
+  // Escape closes the add/edit form (unless the scanner is open on top of it).
+  useEffect(() => {
+    if (!showProductForm || showScanner) return undefined;
+    const handleEscape = (e) => {
+      if (e.key !== 'Escape') return;
+      setEditingProduct(null);
+      setShowProductForm(false);
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [showProductForm, showScanner]);
+
   // Filtering and calculations
   const filteredProducts = products
     .filter(producto => {
-      const matchesSearch = producto.nombre.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = (producto.nombre || '').toLowerCase().includes(searchTerm.trim().toLowerCase());
       const matchesCategory = selectedCategoryId === '' || producto.category === parseInt(selectedCategoryId, 10);
       return matchesSearch && matchesCategory;
     })
@@ -345,7 +351,7 @@ function MainAppContent() {
         return (a.category || 0) - (b.category || 0);
       }
       // Then by name
-      return a.nombre.localeCompare(b.nombre);
+      return (a.nombre || '').localeCompare(b.nombre || '');
     });
 
   const totalProductos = filteredProducts.length;
@@ -380,7 +386,7 @@ function MainAppContent() {
         <div className="list-summary-content">
           {totalAhorro > 0 && (
             <span className="list-summary-savings">
-              ⚡ Ahorrás {totalAhorro.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} esta semana
+              ⚡ Ahorrás {totalAhorro.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
             </span>
           )}
           <div className="list-summary-meta-row">
@@ -458,6 +464,7 @@ function MainAppContent() {
               ) : (
                 <ProductList
                   productos={filteredProducts}
+                  totalCount={products.length}
                   busqueda={searchTerm}
                   onEditar={handleStartEditing}
                   categories={categories}
@@ -468,8 +475,8 @@ function MainAppContent() {
           ) : (
             <div className="empty-state card">
               <div className="empty-icon">📂</div>
-              <h3 className="empty-title">Crea o selecciona una lista</h3>
-              <p className="empty-description">Usá el menú (☰) para gestionar tus listas de compras.</p>
+              <h2 className="empty-title">Creá o seleccioná una lista</h2>
+              <p className="empty-description">Abrí el menú de arriba a la derecha para gestionar tus listas de compras.</p>
             </div>
           )}
         </div>
@@ -477,7 +484,7 @@ function MainAppContent() {
         {showProductForm && <div className="backdrop-blur" onClick={handleCancelForm}></div>}
 
         {currentListId && (
-          <div className="fixed-bottom-controls">
+          <div className={`fixed-bottom-controls ${showProductForm ? 'fixed-bottom-controls--form' : ''}`}>
             {!showProductForm && (
               <div className="bottom-controls-header">
                 <SearchBar
@@ -490,7 +497,7 @@ function MainAppContent() {
                     variant="secondary"
                     icon={<MapPin size={20} />}
                     className="explore-super-button btn-square"
-                    title="Explorar Precios"
+                    title="Explorar precios"
                   >
                     Precios
                   </Button>
@@ -499,7 +506,7 @@ function MainAppContent() {
                     variant="secondary"
                     icon={<BarChart2 size={20} />}
                     className="compare-button btn-square"
-                    title="Comparar Precios"
+                    title="Comparar precios"
                   >
                     Comparar
                   </Button>
@@ -546,7 +553,7 @@ function MainAppContent() {
         {showScanner && (
           <ScannerView>
             <Button onClick={handleCloseScanner} variant="secondary">
-              Cerrar Escáner
+              Cerrar escáner
             </Button>
           </ScannerView>
         )}
@@ -557,35 +564,8 @@ function MainAppContent() {
 
 function AppRouter() {
   const { currentUser } = useAuth();
-  const [authLoaded, setAuthLoaded] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setAuthLoaded(true);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (!authLoaded) {
-    return (
-      <div className="loading-auth" role="status" aria-label="Cargando">
-        <img src="/logo.svg" alt="" className="loading-auth-icon" />
-        <span className="loading-auth-title">SuperLista</span>
-        <div className="loading-auth-spinner"></div>
-      </div>
-    );
-  }
-
-  const routeFallback = (
-    <div className="loading-auth" role="status" aria-label="Cargando">
-      <img src="/logo.svg" alt="" className="loading-auth-icon" />
-      <span className="loading-auth-title">SuperLista</span>
-      <div className="loading-auth-spinner"></div>
-    </div>
-  );
-
   return (
-    <Suspense fallback={routeFallback}>
+    <Suspense fallback={<SplashScreen />}>
     <Routes>
       <Route path="/auth" element={currentUser ? <Navigate to="/" /> : <AuthPage />} />
       {/* Ruta para la aplicación principal (tus listas) */}

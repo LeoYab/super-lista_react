@@ -10,7 +10,6 @@ try {
       const data = JSON.parse(raw);
       const hasOldEntries = Object.values(data).some(v => v && !v._ts);
       if (hasOldEntries) {
-        console.log(`[Cache Cleanup] Removing stale cache for ${brand} (old format without TTL)`);
         localStorage.removeItem(key);
       }
     }
@@ -18,6 +17,12 @@ try {
 } catch (e) {
   console.warn('[Cache Cleanup] Error during cleanup:', e);
 }
+
+/** Display name of each brand. */
+export const BRAND_LABELS = {
+  carrefour: 'Carrefour', dia: 'Día', changomas: 'Chango Más',
+  jumbo: 'Jumbo', vea: 'Vea'
+};
 
 // Tiempo de vida de la caché: 30 minutos (para que los precios se actualicen)
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -82,35 +87,20 @@ const PROXY_PATHS = {
 };
 
 /**
- * URLs directas de las APIs de los supermercados (para producción o entornos sin proxy).
- */
-const DIRECT_URLS = {
-  carrefour: 'https://www.carrefour.com.ar',
-  dia: 'https://diaonline.supermercadosdia.com.ar',
-  changomas: 'https://www.masonline.com.ar',
-  jumbo: 'https://www.jumbo.com.ar',
-  vea: 'https://www.vea.com.ar'
-};
-
-/**
  * Fetches JSON from a supermarket's catalog API, trying each transport in
- * order until one works: Vercel serverless proxy, dev/nginx proxy, direct
- * fetch and (optionally) public CORS proxies as a last resort.
+ * order until one works: Vercel serverless proxy, then dev/nginx proxy. The
+ * stores can't be called straight from the browser (CORS, and our own CSP), and
+ * public CORS proxies are deliberately not used: they would see what people
+ * scan and could tamper with the prices and names we show.
  *
  * @param {Object} options
  * @param {string} options.brandKey - 'carrefour' | 'dia' | 'changomas'
  * @param {string} options.apiPath - Path + query on the store's own domain
  * @param {string} options.proxyQuery - Query string for the serverless proxy
- * @param {string} options.describe - Short text for logs
- * @param {boolean} [options.allowPublicProxies=true] - Public CORS proxies
- *   see the request, so callers can opt out for anything user-typed.
  * @returns {Promise<Array|Object|null>} Parsed JSON, or null if all failed
  */
-const fetchFromBrandApi = async ({ brandKey, apiPath, proxyQuery, describe, allowPublicProxies = true }) => {
-  const directBase = DIRECT_URLS[brandKey];
-
+const fetchFromBrandApi = async ({ brandKey, apiPath, proxyQuery }) => {
   const tryFetch = async (url, label) => {
-    console.log(`[${label}] Querying ${brandKey} for ${describe} → ${url}`);
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error(`${label} failed with status: ${response.status}`);
@@ -128,17 +118,7 @@ const fetchFromBrandApi = async ({ brandKey, apiPath, proxyQuery, describe, allo
     { label: 'Serverless Proxy', getUrl: () => `/api/supermarket-proxy?brand=${brandKey}&${proxyQuery}` },
     // 2. Proxy local (setupProxy.js en desarrollo, nginx en Docker)
     { label: 'Dev Proxy', getUrl: () => `${PROXY_PATHS[brandKey]}${apiPath}` },
-    // 3. Fetch directo (funciona en webviews móviles sin restricción CORS)
-    { label: 'Direct Fetch', getUrl: () => `${directBase}${apiPath}` },
   ];
-
-  if (allowPublicProxies) {
-    strategies.push(
-      // 4-5. CORS proxies públicos - último recurso
-      { label: 'CORS Proxy (corsproxy.io)', getUrl: () => `https://corsproxy.io/?${encodeURIComponent(`${directBase}${apiPath}`)}` },
-      { label: 'CORS Proxy (allorigins)', getUrl: () => `https://api.allorigins.win/raw?url=${encodeURIComponent(`${directBase}${apiPath}`)}` }
-    );
-  }
 
   for (const strategy of strategies) {
     try {
@@ -156,7 +136,7 @@ const fetchFromBrandApi = async ({ brandKey, apiPath, proxyQuery, describe, allo
  * Caches the response with a TTL to keep prices fresh.
  * 
  * @param {string} rawEan - The scanned barcode / EAN
- * @param {string} brandKey - The brand key ('carrefour', 'dia', or 'changomas')
+ * @param {string} brandKey - One of LIVE_SEARCH_BRANDS
  * @returns {Promise<Object|null>} The parsed product or null if not found
  */
 export const fetchProductByEan = async (rawEan, brandKey = 'carrefour') => {
@@ -170,11 +150,9 @@ export const fetchProductByEan = async (rawEan, brandKey = 'carrefour') => {
   if (memoryCache.has(ean)) {
     const cached = memoryCache.get(ean);
     if (cached && cached._ts && (Date.now() - cached._ts) < CACHE_TTL_MS) {
-      console.log(`[Cache Hit - Memory] Brand: ${cacheBrand}, EAN: ${ean}`);
       return cached;
     } else if (cached === null) {
       // Negative result cached recently — still skip
-      console.log(`[Cache Hit - Memory (not found)] Brand: ${cacheBrand}, EAN: ${ean}`);
       return null;
     }
     // Expired, remove from memory
@@ -184,7 +162,6 @@ export const fetchProductByEan = async (rawEan, brandKey = 'carrefour') => {
   // 2. Check localStorage cache (with TTL)
   const localCache = getStoredCache(cacheBrand);
   if (localCache[ean] !== undefined) {
-    console.log(`[Cache Hit - LocalStorage] Brand: ${cacheBrand}, EAN: ${ean}`);
     memoryCache.set(ean, localCache[ean]);
     return localCache[ean];
   }
@@ -195,7 +172,6 @@ export const fetchProductByEan = async (rawEan, brandKey = 'carrefour') => {
     brandKey: cacheBrand,
     apiPath,
     proxyQuery: `ean=${ean}`,
-    describe: `EAN: ${ean}`,
   });
 
   if (!responseData) {
@@ -205,7 +181,6 @@ export const fetchProductByEan = async (rawEan, brandKey = 'carrefour') => {
 
   // 4. Parse response
   if (!responseData || !Array.isArray(responseData) || responseData.length === 0) {
-    console.log(`[Not Found] Product for EAN ${ean} not found in ${brandKey}.`);
     // Cache the negative result in memory only (don't persist null to localStorage)
     memoryCache.set(ean, null);
     return null;
@@ -262,7 +237,7 @@ export const fetchProductByEan = async (rawEan, brandKey = 'carrefour') => {
       precio_original: offer.ListPrice && offer.ListPrice > offer.Price ? offer.ListPrice : null,
       promo_leyenda: promo_leyenda,
       promo_cantidad: promo_cantidad,
-      supermercado: brandKey === 'dia' ? 'Día' : (brandKey === 'changomas' ? 'Chango Más' : 'Carrefour'),
+      supermercado: BRAND_LABELS[brandKey] || brandKey,
       brand: product.brand || '',
       ean: ean,
       imageUrl: item.images?.[0]?.imageUrl || null,
@@ -272,7 +247,6 @@ export const fetchProductByEan = async (rawEan, brandKey = 'carrefour') => {
       _ts: Date.now() // Timestamp for cache TTL
     };
 
-    console.log(`[Success] Found product in ${brandKey}: ${parsedProduct.nombre} - Price: $${parsedProduct.valor}`);
 
     // Save to caches
     memoryCache.set(ean, parsedProduct);
@@ -288,11 +262,6 @@ export const fetchProductByEan = async (rawEan, brandKey = 'carrefour') => {
 
 /** Brands whose website exposes a public VTEX catalog API we can search live. */
 export const LIVE_SEARCH_BRANDS = ['carrefour', 'dia', 'changomas', 'jumbo', 'vea'];
-
-const BRAND_LABELS = {
-  carrefour: 'Carrefour', dia: 'Día', changomas: 'Chango Más',
-  jumbo: 'Jumbo', vea: 'Vea'
-};
 
 // Short cache so "show more" and repeated searches don't re-hit the store.
 const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -356,9 +325,6 @@ export const searchProductsByText = async (term, brandKey, { from = 0, pageSize 
     // for "leche" lists "arroz con leche" and gadgets before actual milk).
     apiPath: `/api/catalog_system/pub/products/search?ft=${encoded}&_from=${from}&_to=${to}&O=OrderByScoreDESC`,
     proxyQuery: `ft=${encoded}&from=${from}&to=${to}`,
-    describe: `search "${cleaned}"`,
-    // What the user types shouldn't go through third-party CORS proxies.
-    allowPublicProxies: false,
   });
 
   if (!Array.isArray(data)) return null;
@@ -370,14 +336,6 @@ export const searchProductsByText = async (term, brandKey, { from = 0, pageSize 
   };
   searchCache.set(cacheKey, { ts: Date.now(), value });
   return value;
-};
-
-/**
- * Searches for a product on Carrefour's catalog API by EAN/barcode.
- * (Kept for backwards compatibility).
- */
-export const fetchCarrefourProductByEan = async (rawEan) => {
-  return fetchProductByEan(rawEan, 'carrefour');
 };
 
 // fetchProductByEan returns the barcode-scan shape; the comparator (like the

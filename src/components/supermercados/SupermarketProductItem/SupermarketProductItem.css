@@ -2,21 +2,21 @@
 
 .supermarket-product-item-card {
   background-color: var(--card-bg-color);
-  border-radius: 20px;
+  border-radius: var(--border-radius-lg);
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 20px 24px;
-  margin-bottom: 12px;
-  transition: all var(--transition-normal);
+  transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
 }
 
-.supermarket-product-item-card:hover {
-  box-shadow: var(--shadow-md);
-  border-color: var(--primary-color);
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .supermarket-product-item-card:hover {
+    box-shadow: var(--shadow-md);
+    border-color: var(--primary-color);
+  }
 }
 
 .product-details-left {
@@ -56,7 +56,6 @@
   font-size: 0.85rem;
   color: var(--text-color-secondary);
   font-weight: 500;
-  opacity: 0.8;
 }
 
 .product-details-right {
@@ -146,16 +145,15 @@
   font-size: 0.85rem;
   color: var(--text-color-secondary);
   text-decoration: line-through;
-  opacity: 0.7;
   font-weight: 500;
 }
 
 .product-promo-legend {
   font-size: 0.75rem;
-  color: var(--danger-text-color);
+  color: var(--savings-color-text);
   font-weight: 600;
   margin-top: 4px;
-  background-color: var(--danger-light-color);
+  background-color: var(--savings-color-light);
   padding: 2px 8px;
   border-radius: 6px;
   display: inline-block;

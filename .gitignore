@@ -23,6 +23,7 @@ yarn-debug.log*
 yarn-error.log*
 
 /scripts/serviceAccountKey.json
+*firebase-adminsdk*.json
 /src/data/temp_processing
 public/data/temp_processing/
 

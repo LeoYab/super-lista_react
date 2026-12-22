@@ -202,40 +202,32 @@ export const getCategoryMapperForBrand = (brandKey) => {
 export const getCategorySetForBrand = (brandKey) => [OTROS_CATEGORY, ...(CATEGORY_SETS[brandKey] || [])];
 
 /**
- * Resolves a scanned product's raw category path to a category the
- * product can actually reference in Firebase.
+ * Resolves a scanned product's raw category path to a category the product
+ * can reference. Never creates categories: the shared `Categories` node is
+ * read-only from the client (see database.rules.json).
  *
- * - Carrefour/ChangoMas: maps the path to one of that brand's curated
- *   main-category titles, then finds it in `currentCategories` (the live
- *   Firebase Categories list, which mirrors ALL_CATEGORIES) by title. Since
- *   Firebase already holds every curated title, this should always find a
- *   match; `addCategoryFn` is kept only as a last-resort safety net.
- * - Any other brand (or no brand detected): never attempted — always
- *   "Otros", for the user to recategorize by hand. This is deliberate:
- *   guessing from an unmapped retailer's own category names is exactly
- *   what used to spawn a new one-off category per scan.
+ * - Carrefour/ChangoMas: maps the path to one of that brand's curated main
+ *   categories and returns its entry in `currentCategories` (the live list).
+ *   Matching is by id first, because several titles ("Almacén", "Bebidas",
+ *   "Limpieza"...) exist in both brands and matching by title alone gave
+ *   ChangoMas products Carrefour's category. If the live list doesn't have it
+ *   (e.g. it hasn't loaded yet), the curated entry itself is returned.
+ * - Any other brand (or none detected): always "Otros", for the user to
+ *   recategorize by hand.
  */
-export const resolveProductCategory = async (categoriesList, currentCategories, brandKey, addCategoryFn) => {
-  const otros = currentCategories.find((c) => normalize(c.title) === 'otros') || currentCategories[0] || OTROS_CATEGORY;
+export const resolveProductCategory = (categoriesList, currentCategories, brandKey) => {
+  const otros = currentCategories.find((c) => c.id === OTROS_CATEGORY.id) || OTROS_CATEGORY;
 
   const mapper = getCategoryMapperForBrand(brandKey);
   if (!mapper) return otros;
 
-  const targetCategoryInfo = mapper(categoriesList);
+  const target = mapper(categoriesList);
+  if (target.id === OTROS_CATEGORY.id) return otros;
 
-  let foundCategory = currentCategories.find(
-    (cat) => normalize(cat.title) === normalize(targetCategoryInfo.title)
+  const sameTitle = (c) => normalize(c.title) === normalize(target.title);
+  return (
+    currentCategories.find((c) => c.id === target.id && sameTitle(c)) ||
+    currentCategories.find((c) => c.brand === brandKey && sameTitle(c)) ||
+    target
   );
-
-  if (!foundCategory) {
-    console.log(`Categoría no encontrada: "${targetCategoryInfo.title}". Agregándola...`);
-    try {
-      foundCategory = await addCategoryFn({ ...targetCategoryInfo, brand: brandKey });
-    } catch (err) {
-      console.error('Error al agregar categoría dinámicamente:', err);
-      foundCategory = otros;
-    }
-  }
-
-  return foundCategory;
 };

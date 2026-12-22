@@ -16,12 +16,7 @@
   border-radius: 12px;
   object-fit: contain;
   filter: drop-shadow(0 3px 6px rgba(31, 107, 69, 0.25));
-  transition: transform var(--transition-normal);
   flex-shrink: 0;
-}
-
-.header:hover .header-icon {
-  transform: scale(1.06);
 }
 
 .header-title {

@@ -23,7 +23,18 @@ textarea:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
-  border-radius: var(--border-radius-sm);
+}
+
+/* Respect the system setting everywhere, not just per component. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 body {
@@ -167,19 +178,39 @@ body {
   gap: var(--spacing-md);
 }
 
+/* Add/edit form open: a bottom sheet that scrolls when it doesn't fit (small
+   phones, landscape, on-screen keyboard) instead of running off the top. */
+.fixed-bottom-controls--form {
+  background-color: var(--card-bg-color);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Header of the inner screens (Supermercados, Comparador). The right padding
+   keeps the title clear of the fixed menu button. */
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.page-header h2 {
+  font-family: var(--font-family-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--text-color-primary);
+}
+
 .action-buttons-container {
   display: flex;
   gap: var(--spacing-sm);
   align-items: center;
-}
-
-/* Form inside bottom controls */
-.fixed-bottom-controls .product-form {
-  width: 100%;
-  margin-top: var(--spacing-md);
-  padding-top: var(--spacing-md);
-  border-top: 1px solid var(--border-color-light);
-  animation: slideUp 0.3s ease-out;
 }
 
 @keyframes slideUp {
@@ -505,8 +536,10 @@ body {
   max-width: 100%;
 }
 
-.detected-super-link:hover {
-  opacity: 0.8;
+@media (hover: hover) and (pointer: fine) {
+  .detected-super-link:hover {
+    opacity: 0.8;
+  }
 }
 
 .detected-super-label {
@@ -533,10 +566,10 @@ body {
 }
 
 /* SweetAlert2 Overrides for Consistency */
-/* Above the scanner overlays (z-index 2000) and the menu button (2000), so a
-   prompt opened from inside them (e.g. asking a quantity) isn't hidden. */
+/* Above the scanner overlays and the menu button, so a prompt opened from
+   inside them (e.g. asking a quantity) isn't hidden. */
 .swal2-container {
-  z-index: 3000 !important;
+  z-index: 4000 !important;
 }
 
 /* Quantity prompt: a numeric text field with our own up/down arrows (see
@@ -554,7 +587,7 @@ body {
   max-width: 260px;
 }
 
-.qty-stepper .swal2-input {
+.swal2-popup .qty-stepper .swal2-input {
   width: 100%;
   margin: 0;
   padding-right: 52px;
@@ -577,7 +610,7 @@ body {
 
 .qty-stepper-arrow {
   flex: 1;
-  width: 36px;
+  width: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -596,32 +629,120 @@ body {
 
 .swal2-popup {
   border-radius: var(--border-radius-lg) !important;
+  border: 1px solid var(--border-color-light) !important;
   font-family: var(--font-family) !important;
   background-color: var(--card-bg-color) !important;
   color: var(--text-color-primary) !important;
+  box-shadow: var(--shadow-strong) !important;
 }
 
-.swal2-html-container {
-  color: var(--text-color-secondary) !important;
+.swal2-popup:not(.swal2-toast) {
+  /* Keeps a margin to the screen edges on phones. */
+  width: min(400px, calc(100vw - 32px)) !important;
+  padding: var(--spacing-lg) !important;
 }
 
-.swal2-confirm {
-  background-color: var(--primary-solid-end) !important;
-  color: var(--primary-solid-text) !important;
+.swal2-popup:not(.swal2-toast) .swal2-title {
+  padding: var(--spacing-sm) 0 0;
+  font-family: var(--font-family-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-color-primary);
+  overflow-wrap: anywhere;
+}
+
+.swal2-popup:not(.swal2-toast) .swal2-html-container {
+  margin: var(--spacing-sm) 0 0;
+  padding: 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--text-color-secondary);
+  overflow-wrap: anywhere;
+}
+
+.swal2-popup:not(.swal2-toast) .swal2-icon {
+  margin: var(--spacing-sm) auto var(--spacing-xs);
+  font-size: 0.75rem;
+}
+
+/* The buttons themselves are the app's own .btn (see NotificationsServices). */
+.swal2-popup:not(.swal2-toast) .swal2-actions {
+  width: 100%;
+  margin: var(--spacing-lg) 0 0;
+  gap: var(--spacing-sm);
+  flex-wrap: nowrap;
+}
+
+.swal2-actions .btn {
+  flex: 1;
+}
+
+.swal2-popup .swal2-input-label {
+  margin: var(--spacing-sm) 0 0;
+  font-size: 0.9rem;
+  color: var(--text-color-secondary);
+}
+
+.swal2-popup .swal2-input {
+  width: 100%;
+  height: 46px;
+  margin: var(--spacing-md) 0 0;
+  padding: 0 var(--spacing-md);
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--text-color-primary);
+  background-color: var(--input-bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: none;
+}
+
+.swal2-popup .swal2-input:focus {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px var(--primary-light-color);
+}
+
+.swal2-popup .swal2-input.swal2-inputerror {
+  border-color: var(--danger-color) !important;
   box-shadow: none !important;
 }
 
-/* Used for destructive confirmations (e.g. "Sí, eliminar") via
-   customClass: { confirmButton: 'swal2-confirm-danger' } — the button
-   needs the danger color, not the default primary pastel above. */
-.swal2-confirm-danger {
-  background-color: var(--danger-solid) !important;
-  color: white !important;
-  box-shadow: none !important;
+.swal2-popup .swal2-validation-message {
+  margin: var(--spacing-sm) 0 0;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--border-radius-sm);
+  font-size: 0.9rem;
+  background-color: var(--danger-light-color);
+  color: var(--danger-text-color);
 }
 
-.swal2-cancel {
-  background-color: var(--text-color-light) !important;
+.swal2-popup.swal2-toast {
+  padding: 10px 14px !important;
+}
+
+.swal2-popup.swal2-toast .swal2-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-color-primary);
+  overflow-wrap: anywhere;
+}
+
+.swal2-timer-progress-bar {
+  background: var(--primary-color) !important;
+  opacity: 0.5;
+}
+
+.location-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.location-toast img {
+  height: 28px;
+  max-width: 120px;
+  object-fit: contain;
 }
 
 .backdrop-blur {

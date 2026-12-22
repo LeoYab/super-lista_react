@@ -22,6 +22,9 @@ export const useTheme = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    // Mobile browser / installed-app status bar follows the theme too.
+    document.querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#12211a' : '#1f6b45');
     try {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch (e) { /* localStorage unavailable */ }

@@ -34,30 +34,30 @@ export const deleteList = (userId, listId) => {
   return remove(listRefToDelete);
 };
 
+// Everything is written in a single `set`, so a failure never leaves a
+// half-copied list behind.
 export const copyListWithoutPrices = async (userId, sourceListId, newListName) => {
-  const newListId = await createList(userId, newListName);
-  const sourceProductsRef = ref(dbRealtime, `Users/${userId}/User_Lists/${sourceListId}/products`);
-  const snapshot = await get(sourceProductsRef);
-  const data = snapshot.val();
+  const snapshot = await get(ref(dbRealtime, `Users/${userId}/User_Lists/${sourceListId}/products`));
+  const products = {};
+  Object.entries(snapshot.val() || {}).forEach(([key, value]) => {
+    products[key] = {
+      nameProd: value.nameProd ?? '',
+      price: 0,
+      quantity: value.quantity || 1,
+      completed: false,
+      // Firebase rejects undefined; null just omits the field.
+      category: value.category ?? null,
+      icon: value.icon ?? null,
+    };
+  });
 
-  if (data) {
-    const newProductsRef = ref(dbRealtime, `Users/${userId}/User_Lists/${newListId}/products`);
-    for (const value of Object.values(data)) {
-      const newProductRef = push(newProductsRef);
-      await set(newProductRef, {
-        nameProd: value.nameProd,
-        price: 0,
-        quantity: value.quantity || 1,
-        completed: false,
-        category: value.category,
-        icon: value.icon,
-        originalPrice: null,
-        promoLegend: null,
-        supermarket: null
-      });
-    }
-  }
-  return newListId;
+  const newListRef = push(ref(dbRealtime, `Users/${userId}/User_Lists`));
+  await set(newListRef, {
+    nameList: newListName.trim(),
+    createdAt: Date.now(),
+    products,
+  });
+  return newListRef.key;
 };
 
 // --- Product Management ---
@@ -134,7 +134,7 @@ export const clearAllProducts = (userId, listId) => {
   return set(productsRef, null);
 };
 
-// --- Category Management ---
+// --- Categories (shared by every user, read-only from the client) ---
 
 export const subscribeToCategories = (callback) => {
   const categoriesRef = ref(dbRealtime, 'Categories');
@@ -148,33 +148,4 @@ export const subscribeToCategories = (callback) => {
     console.error("Error al cargar categorías:", error);
     callback([]);
   });
-};
-
-export const addCategory = async (categoryData) => {
-  const categoriesRef = ref(dbRealtime, 'Categories');
-  const snapshot = await get(categoriesRef);
-  const data = snapshot.val();
-  
-  let nextId = 1;
-  let nextOrder = 1;
-  
-  if (data) {
-    const list = Object.values(data);
-    const maxId = Math.max(...list.map(c => Number(c.id) || 0), 0);
-    nextId = maxId + 1;
-    const maxOrder = Math.max(...list.map(c => Number(c.order) || 0), 0);
-    nextOrder = maxOrder + 1;
-  }
-  
-  const newCatRef = ref(dbRealtime, `Categories/${nextId}`);
-  const newCat = {
-    id: nextId,
-    title: categoryData.title,
-    icon: categoryData.icon || '🛒',
-    icons: categoryData.icons || [categoryData.icon || '🛒'],
-    order: nextOrder
-  };
-  
-  await set(newCatRef, newCat);
-  return newCat;
 };

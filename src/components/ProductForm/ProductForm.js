@@ -1,29 +1,26 @@
 // src/components/ProductForm/ProductForm.js
 import React, { useState, useEffect, useRef } from 'react';
-import { ScanBarcode, X, Check } from 'lucide-react';
+import { ScanBarcode, Check, Minus, Plus } from 'lucide-react';
 
 import './ProductForm.css';
 import '../CategoryFilter/CategoryFilter.css';
 import Input from '../Input/Input';
-// Unused import removed
-
 import Button from '../Buttons/Button';
 import { CIRCLE_COLORS } from '../CategoryFilter/CategoryFilter';
 
-// IMPORT NEW SERVICE: Importa tus funciones de notificación
-import { showErrorAlert } from '../../Notifications/NotificationsServices';
+// Respaldo por si no hay categorías cargadas. Vive fuera del componente para
+// que su referencia sea estable entre renders.
+const FALLBACK_CATEGORY = { id: 0, title: 'Otros', icon: '🛍️' };
 
+const formatARS = (value) => Number(value || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
 
 const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCancelar, categories = [], onScan, lastCategoryId }) => {
-
-  // Definimos una categoría de respaldo por si no hay categorías cargadas.
-  const fallbackDefaultCategory = { id: 0, title: 'Sin Categoría', icon: '🔤', icons: ['🔤'] };
 
   // Buscamos la categoría guardada anteriormente, o 'Otros' o la primera categoría si existe.
   // Si 'categories' está vacío, 'find' devolverá undefined.
   const lastCategory = lastCategoryId !== undefined && lastCategoryId !== null ? categories.find(cat => cat.id === lastCategoryId) : null;
   const otrosCategory = categories.find(cat => cat.title === 'Otros');
-  const initialDefaultCategory = lastCategory || otrosCategory || categories[0] || fallbackDefaultCategory;
+  const initialDefaultCategory = lastCategory || otrosCategory || categories[0] || FALLBACK_CATEGORY;
 
   const [productData, setProductData] = useState({
     nombre: '',
@@ -37,6 +34,14 @@ const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCance
     valor_unitario_base: null    // Precio unitario original sin descuento por cantidad
   });
   const [error, setError] = useState('');
+  const nameInputRef = useRef(null);
+
+  // Al abrir para agregar a mano, el foco va directo al nombre. Al editar (o
+  // tras un escaneo) no, para no abrir el teclado sobre datos ya cargados.
+  useEffect(() => {
+    if (!productoAEditar) nameInputRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const categoryScrollRef = useRef(null);
 
@@ -67,10 +72,11 @@ const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCance
 
       const baseValor = productoAEditar.valor_unitario_base || productoAEditar.valor;
       setProductData({
-        nombre: productoAEditar.nombre,
-        valor: productoAEditar.valor.toString(),
-        cantidad: productoAEditar.cantidad.toString(),
-        category: loadedCategory || initialDefaultCategory.id,
+        nombre: productoAEditar.nombre || '',
+        valor: String(productoAEditar.valor ?? 0),
+        cantidad: String(productoAEditar.cantidad ?? 1),
+        // 0 es "Otros", una categoría válida: no usar ||
+        category: loadedCategory ?? initialDefaultCategory.id,
         icon: productoAEditar.icon || initialDefaultCategory.icon,
         precio_original: productoAEditar.precio_original || null,
         promo_leyenda: productoAEditar.promo_leyenda || null,
@@ -93,7 +99,11 @@ const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCance
       });
       setError('');
     }
-  }, [editandoId, productoAEditar, initialDefaultCategory]); // Dependencia actualizada a initialDefaultCategory
+    // Solo al cambiar de producto: si dependiera de la categoría por defecto,
+    // cualquier cambio en la lista de categorías (p. ej. cuando el GPS detecta
+    // otro supermercado) borraría lo que el usuario ya escribió.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editandoId, productoAEditar]);
 
 
   const handleChange = (e) => {
@@ -165,15 +175,11 @@ const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCance
     });
   };
 
-  // Unused handler removed
-
-
   const handleSubmit = (e) => {
     e.preventDefault();
 
     if (!productData.nombre.trim() || (productData.valor === '' || productData.valor === null || productData.valor === undefined) || !productData.cantidad || productData.category === undefined || !productData.icon) {
-      setError('Todos los campos son obligatorios.');
-      showErrorAlert('Error', 'Por favor, completa todos los campos.'); // Replaced Swal.fire
+      setError('Completá todos los campos.');
       return;
     }
     setError('');
@@ -182,13 +188,11 @@ const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCance
     const parsedCantidad = parseInt(productData.cantidad, 10);
 
     if (isNaN(parsedValor) || parsedValor < 0) {
-      setError('El valor unitario debe ser un número positivo.');
-      showErrorAlert('Error', 'El valor unitario debe ser un número positivo.'); // Replaced Swal.fire
+      setError('El precio tiene que ser 0 o más.');
       return;
     }
     if (isNaN(parsedCantidad) || parsedCantidad < 1) {
-      setError('La cantidad debe ser un número entero positivo.');
-      showErrorAlert('Error', 'La cantidad debe ser un número entero positivo.'); // Replaced Swal.fire
+      setError('La cantidad tiene que ser 1 o más.');
       return;
     }
 
@@ -224,34 +228,31 @@ const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCance
     });
   };
 
-  // Prepara las opciones para el componente Select de Categoría
-  // Garantizamos que 'categories' es un array antes de mapear.
-  // Unused helper removed
-
-
   return (
-    <div className="product-form-container card">
-      <h3>{editandoId ? 'Editar Producto' : 'Agregar Nuevo Producto'}</h3>
+    <div className="product-form-container" role="dialog" aria-labelledby="product-form-title">
+      <h2 id="product-form-title">{editandoId ? 'Editar producto' : 'Agregar producto'}</h2>
 
-
-      {error && <p className="form-error">{error}</p>}
-      <form onSubmit={handleSubmit}>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <form onSubmit={handleSubmit} noValidate>
         <Input
-          label="Nombre del Producto:"
+          ref={nameInputRef}
+          label="Nombre"
           id="nombre"
           name="nombre"
           value={productData.nombre}
           onChange={handleChange}
-          placeholder="Ej: Leche, Pan, Arroz"
-          maxLength={23}
+          placeholder="Ej: Leche, pan, arroz"
+          maxLength={100}
+          autoComplete="off"
           required
         />
 
         <Input
-          label="Valor Unitario ($):"
+          label="Precio por unidad ($)"
           id="valor"
           name="valor"
           type="number"
+          inputMode="decimal"
           value={productData.valor}
           onChange={handleChange}
           onFocus={(e) => {
@@ -266,95 +267,70 @@ const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCance
               setProductData(prev => ({ ...prev, valor: '0' }));
             }
           }}
-          placeholder="Ej: 1.50, 25.75"
+          placeholder="Ej: 1500"
           step="0.01"
           min="0"
           required
         />
 
         {((productData.precio_original && parseFloat(productData.precio_original) > parseFloat(productData.valor || 0)) || productData.promo_leyenda || productData.promo_cantidad) && (
-          <div className="promo-info-badge" style={{
-            marginTop: '-10px',
-            marginBottom: '15px',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            backgroundColor: 'var(--savings-color-light)',
-            border: '1px dashed var(--savings-color)',
-            fontSize: '0.88rem',
-            color: 'var(--savings-color-text)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-            lineHeight: '1.4'
-          }}>
+          <div className="promo-info-badge">
             {productData.precio_original && parseFloat(productData.precio_original) > parseFloat(productData.valor || 0) && (
               <div>
-                <strong>Precio de lista original:</strong> <span style={{ textDecoration: 'line-through', opacity: 0.8 }}>${parseFloat(productData.precio_original).toFixed(2)}</span>
-                <span style={{ marginLeft: '8px', fontWeight: 'bold' }}>
-                  (Ahorro: ${(parseFloat(productData.precio_original) - parseFloat(productData.valor)).toFixed(2)})
-                </span>
+                Precio de lista: <s>{formatARS(productData.precio_original)}</s>{' '}
+                <strong>Ahorrás {formatARS(productData.precio_original - (parseFloat(productData.valor) || 0))}</strong>
               </div>
             )}
             {productData.promo_leyenda && (
               <div>
-                <strong>Promo activa:</strong> {productData.promo_leyenda}
+                Promo: <strong>{productData.promo_leyenda}</strong>
               </div>
             )}
             {productData.promo_cantidad && (
               <div>
-                <strong>🏷️ {productData.promo_cantidad.leyenda}:</strong>
-                {parseInt(productData.cantidad || 0) >= productData.promo_cantidad.min ? (
-                  <span style={{ marginLeft: '6px', fontWeight: 'bold', color: 'var(--success-text-color)' }}>
-                    ✅ ¡Descuento aplicado! Precio promedio: ${parseFloat(productData.valor).toFixed(2)}/u
-                    {productData.valor_unitario_base && (
-                      <span style={{ marginLeft: '4px', opacity: 0.7, textDecoration: 'line-through' }}>
-                        ${productData.valor_unitario_base.toFixed(2)}
-                      </span>
-                    )}
-                  </span>
-                ) : (
-                  <span style={{ marginLeft: '6px', opacity: 0.8 }}>
-                    Llevando {productData.promo_cantidad.min} unidades
-                  </span>
-                )}
+                <strong>{productData.promo_cantidad.leyenda}:</strong>{' '}
+                {parseInt(productData.cantidad || 0, 10) >= productData.promo_cantidad.min
+                  ? `descuento aplicado, ${formatARS(productData.valor)} por unidad`
+                  : `llevando ${productData.promo_cantidad.min} unidades`}
               </div>
             )}
           </div>
         )}
 
         <div className="input-group">
-          <label htmlFor="cantidad">Cantidad:</label>
+          <label htmlFor="cantidad">Cantidad</label>
           <div className="quantity-controls">
-            <button type="button" onClick={handleDecrement} className="qty-btn">-</button>
+            <button type="button" onClick={handleDecrement} className="qty-btn" aria-label="Disminuir cantidad" disabled={parseInt(productData.cantidad, 10) <= 1}><Minus size={18} strokeWidth={2.5} /></button>
             <input
               id="cantidad"
               name="cantidad"
               type="number"
+              inputMode="numeric"
               value={productData.cantidad}
               onChange={handleChange}
-              placeholder="Ej: 1, 2, 5"
               min="1"
               required
               className="input-field qty-input"
             />
-            <button type="button" onClick={handleIncrement} className="qty-btn">+</button>
+            <button type="button" onClick={handleIncrement} className="qty-btn" aria-label="Aumentar cantidad"><Plus size={18} strokeWidth={2.5} /></button>
           </div>
         </div>
 
         <div className="input-group category-section">
-          <label>Categoría:</label>
-          <div className="category-scroll-container" ref={categoryScrollRef}>
+          <span className="category-section-label" id="category-picker-label">Categoría</span>
+          <div className="category-scroll-container" role="group" aria-labelledby="category-picker-label" ref={categoryScrollRef}>
             {categories.map((cat, index) => (
               <button
                 key={cat.id}
                 type="button"
+                title={cat.title}
+                aria-pressed={productData.category === cat.id}
                 className={`category-circle-item ${CIRCLE_COLORS[index % CIRCLE_COLORS.length]} ${productData.category === cat.id ? 'active' : ''}`}
                 onClick={() => {
-                  const selectedCat = categories.find(c => c.id === cat.id);
                   setProductData(prev => ({
                     ...prev,
                     category: cat.id,
-                    icon: selectedCat ? (selectedCat.icons && selectedCat.icons[0] ? selectedCat.icons[0] : selectedCat.icon) : fallbackDefaultCategory.icon
+                    icon: cat.icons?.[0] || cat.icon
                   }));
                 }}
               >
@@ -366,16 +342,14 @@ const ProductForm = ({ editandoId, productoAEditar, onAgregar, onEditar, onCance
         </div>
 
         <div className="form-actions">
-          <Button type="button" variant="secondary" onClick={onScan} className="btn-square" title="Escanear">
-            <ScanBarcode size={20} />
+          <Button type="button" variant="secondary" onClick={onCancelar}>
+            Cancelar
           </Button>
-
-          <Button type="button" variant="secondary" onClick={onCancelar} className="btn-square" title="Cancelar">
-            <X size={20} />
+          <Button type="button" variant="secondary" onClick={onScan} icon={<ScanBarcode size={18} />}>
+            Escanear
           </Button>
-
-          <Button type="submit" variant="primary" className="btn-square" title={editandoId ? 'Guardar' : 'Agregar'}>
-            <Check size={20} />
+          <Button type="submit" variant="primary" icon={<Check size={18} />}>
+            {editandoId ? 'Guardar' : 'Agregar'}
           </Button>
         </div>
       </form>

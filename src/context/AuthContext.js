@@ -1,5 +1,6 @@
 // src/context/AuthContext.js
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import SplashScreen from '../components/SplashScreen/SplashScreen';
 import { auth } from '../firebase/config';
 import {
   createUserWithEmailAndPassword,
@@ -56,7 +57,8 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children} {/* Solo renderiza la app cuando el estado de auth esté cargado */}
+      {/* La app se monta recién cuando se sabe si hay sesión */}
+      {loading ? <SplashScreen /> : children}
     </AuthContext.Provider>
   );
 };

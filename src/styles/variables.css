@@ -22,13 +22,16 @@
   --success-solid-text: #0b4a33;
   --danger-solid: #b3402a;
   --danger-solid-hover: #983423;
+  /* Fixed gold fill for white text (the adaptive --savings-color is too light
+     for it in both themes). */
+  --savings-solid: #8a5608;
 
   /* Accent Colors */
   --accent-color: #2f8f63;        /* Secondary green, icons/focus */
   --accent-hover: #26744f;
   --secondary-accent: #c98a12;    /* "Oferta" gold — warning/highlight */
-  --danger-color: #c24b33;        /* Brick red (error/delete) */
-  --danger-hover: #a63d28;
+  --danger-color: #b3402a;        /* Brick red (error/delete) */
+  --danger-hover: #983423;
   --danger-light-color: #f3ded4;
   --danger-text-color: #7a2e1c;   /* readable on --danger-light-color */
   --success-light-color: #d8f0e3;
@@ -39,6 +42,13 @@
   --savings-color: #b9770e;
   --savings-color-light: #f6e4be;
   --savings-color-text: #6b4508;  /* readable on --savings-color-light */
+
+  /* Circle backgrounds of the category chips, rotated by position. */
+  --tone-mint: #dcefe1;
+  --tone-amber: #fbeec2;
+  --tone-peach: #fbe0d2;
+  --tone-pink: #f8e1ea;
+  --tone-purple: #e9e4f7;
 
   /* Neutral "in progress" status (GPS search, loading) — distinct from
      success/warning/danger so a searching state never reads as done. */
@@ -56,7 +66,7 @@
   /* Text Colors */
   --text-color-primary: #20261f;  /* Green-tinted charcoal */
   --text-color-secondary: #5b6459;
-  --text-color-light: #6a7263;
+  --text-color-light: #5f6759;
   --text-color-inverse: #ffffff;
 
   /* Glass / overlay surfaces (theme-aware) */
@@ -89,7 +99,7 @@
 
   /* Transitions */
   --transition-fast: 0.15s ease;
-  --transition-normal: 0.3s ease;
+  --transition-normal: 0.25s ease;
   /* Ease-in-out curve for the list header collapsing/expanding. It runs on
      an overlay that doesn't affect the list layout, so it can afford to be
      gradual instead of snapping. */
@@ -133,6 +143,12 @@
   --savings-color: #e8b34c;
   --savings-color-light: rgba(232, 179, 76, 0.18);
   --savings-color-text: #f3d9a0;
+
+  --tone-mint: rgba(95, 203, 139, 0.18);
+  --tone-amber: rgba(232, 179, 76, 0.2);
+  --tone-peach: rgba(226, 133, 105, 0.2);
+  --tone-pink: rgba(219, 128, 163, 0.2);
+  --tone-purple: rgba(160, 140, 220, 0.22);
 
   --info-color: #7db9d6;
   --info-light-color: rgba(125, 185, 214, 0.16);

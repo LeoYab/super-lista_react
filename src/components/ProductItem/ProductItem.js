@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Check, Pencil, Trash2 } from 'lucide-react';
 import './ProductItem.css';
 import Button from '../Buttons/Button';
 import { showConfirmAlert, showSuccessToast } from '../../Notifications/NotificationsServices';
@@ -49,15 +49,15 @@ const ProductItem = ({ producto, onEditar }) => {
   const handleConfirmDelete = useCallback(async () => {
     try {
       const isConfirmed = await showConfirmAlert({
-        title: '¿Estás seguro?',
-        text: `¿Quieres eliminar "${producto.nombre}" de la lista?`,
-        confirmButtonText: 'Sí, eliminar',
+        title: '¿Eliminar producto?',
+        text: `Se va a quitar "${producto.nombre}" de la lista.`,
+        confirmButtonText: 'Eliminar',
         cancelButtonText: 'Cancelar'
       });
 
       if (isConfirmed) {
-        await deleteProduct(producto.firebaseId);
-        showSuccessToast(`¡Producto <strong>"${producto.nombre}"</strong> Eliminado!`);
+        const deleted = await deleteProduct(producto.firebaseId);
+        if (deleted) showSuccessToast(`Eliminaste "${producto.nombre}"`);
       }
       // NO se llama a closeSwipe aquí, el hook se encarga de eso automáticamente
       // después de que la acción se dispara.
@@ -77,6 +77,13 @@ const ProductItem = ({ producto, onEditar }) => {
       toggleComplete(producto.firebaseId);
     }
   }, [toggleComplete, producto.firebaseId]);
+
+  const handleKeyDown = useCallback((e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleToggleComplete();
+    }
+  }, [handleToggleComplete]);
 
   // --- Uso del hook useSwipeable ---
   const {
@@ -126,9 +133,18 @@ const ProductItem = ({ producto, onEditar }) => {
       // onClick={handleCardClick} // ESTO DEBE QUITARSE
       >
         {/* Left content */}
-        <div className="product-item-left-content">
+        <div
+          className="product-item-left-content"
+          role="checkbox"
+          tabIndex={0}
+          aria-checked={producto.completed}
+          aria-label={`${producto.nombre}, comprado`}
+          onKeyDown={handleKeyDown}
+        >
           <div className="product-item-image">
-            <span className="emoji-icon">{producto.icon || '❓'}</span>
+            {producto.completed
+              ? <Check size={22} strokeWidth={3} aria-hidden="true" />
+              : <span className="emoji-icon">{producto.icon || '🛒'}</span>}
           </div>
           <div className="product-item-details">
             <span className="product-item-name" title={producto.nombre}>{producto.nombre}</span>
@@ -136,10 +152,10 @@ const ProductItem = ({ producto, onEditar }) => {
               {Number(producto.precio_original) > Number(producto.valor) ? (
                 <div className="discount-price-stack">
                   <span className="original-price-strikethrough">
-                    Unidad: {Number(producto.precio_original).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
+                    Antes: {Number(producto.precio_original).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
                   </span>
                   <span className="product-item-promo-price">
-                    Promoción: {formattedPrice}
+                    Oferta: {formattedPrice}
                   </span>
                 </div>
               ) : (
@@ -147,14 +163,14 @@ const ProductItem = ({ producto, onEditar }) => {
               )}
             </div>
             {producto.promo_leyenda && (
-              <span className="product-item-promo-legend">📅 {producto.promo_leyenda}</span>
+              <span className="product-item-promo-legend">{producto.promo_leyenda}</span>
             )}
           </div>
         </div>
 
         {/* Right content - quantity and total */}
         <div className="product-item-right-content">
-          <span className="product-item-quantity-text">Cantidad: {producto.cantidad}</span>
+          <span className="product-item-quantity-text">{producto.cantidad} {Number(producto.cantidad) === 1 ? 'unidad' : 'unidades'}</span>
           <span className="product-item-total-price">{formattedTotal}</span>
         </div>
 
@@ -172,7 +188,8 @@ const ProductItem = ({ producto, onEditar }) => {
               onClick={handleDesktopDeleteButtonClick}
               title="Eliminar producto"
               icon={<Trash2 size={16} />}
-              variant="danger"
+              variant="ghost"
+              className="product-item-delete-button"
               size="small"
             />
           </div>

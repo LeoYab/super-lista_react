@@ -5,7 +5,8 @@ import './SupermarketProductItem.css';
 
 const SupermarketProductItem = ({ product, onAddToList }) => {
   const hasOffer = product.precio_oferta && product.precio_oferta < product.precio;
-  const displayPrice = hasOffer ? product.precio_oferta : product.precio;
+  const listPrice = Number(product.precio) || 0;
+  const displayPrice = hasOffer ? product.precio_oferta : listPrice;
 
   const formattedPrice = displayPrice.toLocaleString('es-AR', {
     style: 'currency',
@@ -14,7 +15,7 @@ const SupermarketProductItem = ({ product, onAddToList }) => {
     maximumFractionDigits: 2
   });
 
-  const formattedOriginalPrice = product.precio.toLocaleString('es-AR', {
+  const formattedOriginalPrice = listPrice.toLocaleString('es-AR', {
     style: 'currency',
     currency: 'ARS',
     minimumFractionDigits: 2,
@@ -22,7 +23,7 @@ const SupermarketProductItem = ({ product, onAddToList }) => {
   });
 
   const getStockStatusText = (stock) => {
-    return stock ? 'En Stock' : 'Sin Stock';
+    return stock ? 'En stock' : 'Sin stock';
   };
 
   const getStockStatusClass = (stock) => {
@@ -42,7 +43,7 @@ const SupermarketProductItem = ({ product, onAddToList }) => {
           )}
           {hasOffer && product.promo1_leyenda && (
             <span className="product-promo-legend">
-              📅 {product.promo1_leyenda}
+              {product.promo1_leyenda}
             </span>
           )}
         </div>

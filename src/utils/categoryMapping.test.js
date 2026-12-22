@@ -85,61 +85,30 @@ describe('mapToChangoMasCategory', () => {
 describe('resolveProductCategory', () => {
   const currentCategories = [OTROS_CATEGORY, ...CARREFOUR_CATEGORIES, ...CHANGOMAS_CATEGORIES];
 
-  test('unmapped brand always resolves to Otros without ever adding a category', async () => {
-    const addCategoryFn = jest.fn();
-    const result = await resolveProductCategory(['Cualquier/Cosa/'], currentCategories, 'dia', addCategoryFn);
-    expect(result).toEqual(OTROS_CATEGORY);
-    expect(addCategoryFn).not.toHaveBeenCalled();
+  test('unmapped brand always resolves to Otros', () => {
+    expect(resolveProductCategory(['Cualquier/Cosa/'], currentCategories, 'dia')).toEqual(OTROS_CATEGORY);
+    expect(resolveProductCategory(['Bebidas/Gaseosas/'], currentCategories, undefined)).toEqual(OTROS_CATEGORY);
   });
 
-  test('no detected brand resolves to Otros without ever adding a category', async () => {
-    const addCategoryFn = jest.fn();
-    const result = await resolveProductCategory(['Bebidas/Gaseosas/'], currentCategories, null, addCategoryFn);
-    expect(result).toEqual(OTROS_CATEGORY);
-    expect(addCategoryFn).not.toHaveBeenCalled();
+  // "Bebidas", "Almacén", etc. exist in both taxonomies.
+  test.each([
+    [CATEGORY_BRANDS.CARREFOUR, CARREFOUR_CATEGORIES],
+    [CATEGORY_BRANDS.CHANGOMAS, CHANGOMAS_CATEGORIES],
+  ])('titles shared by both brands resolve to the %s one', (brand, set) => {
+    ['Almacén', 'Bebidas', 'Limpieza', 'Mascotas', 'Hogar', 'Automotor'].forEach((title) => {
+      const result = resolveProductCategory([`/${title}/Algo/`], currentCategories, brand);
+      expect(result).toEqual(set.find((c) => c.title === title));
+    });
   });
 
-  test('Carrefour scan resolves to the matching category already present in Firebase, without adding one', async () => {
-    const addCategoryFn = jest.fn();
-    const result = await resolveProductCategory(
-      ['Bebidas/Gaseosas/'],
-      currentCategories,
-      CATEGORY_BRANDS.CARREFOUR,
-      addCategoryFn
-    );
-    expect(result.title).toBe('Bebidas');
-    expect(result.brand).toBe(CATEGORY_BRANDS.CARREFOUR);
-    expect(addCategoryFn).not.toHaveBeenCalled();
+  test('never borrows the other brand\'s category when the live list lacks it', () => {
+    const onlyCarrefour = [OTROS_CATEGORY, ...CARREFOUR_CATEGORIES];
+    const result = resolveProductCategory(['/Bebidas/Gaseosas/'], onlyCarrefour, CATEGORY_BRANDS.CHANGOMAS);
+    expect(result.brand).toBe(CATEGORY_BRANDS.CHANGOMAS);
   });
 
-  test('calls addCategoryFn as a last-resort when the target category is missing from Firebase', async () => {
-    const addedCategory = { id: 999, title: 'Bebidas', icon: '🥤', brand: CATEGORY_BRANDS.CARREFOUR };
-    const addCategoryFn = jest.fn().mockResolvedValue(addedCategory);
-    // currentCategories deliberately omits every Carrefour category.
-    const sparseCategories = [OTROS_CATEGORY];
-
-    const result = await resolveProductCategory(
-      ['Bebidas/Gaseosas/'],
-      sparseCategories,
-      CATEGORY_BRANDS.CARREFOUR,
-      addCategoryFn
-    );
-
-    expect(addCategoryFn).toHaveBeenCalledWith(expect.objectContaining({ title: 'Bebidas', brand: CATEGORY_BRANDS.CARREFOUR }));
-    expect(result).toEqual(addedCategory);
-  });
-
-  test('falls back to Otros if addCategoryFn throws', async () => {
-    const addCategoryFn = jest.fn().mockRejectedValue(new Error('network error'));
-    const sparseCategories = [OTROS_CATEGORY];
-
-    const result = await resolveProductCategory(
-      ['Bebidas/Gaseosas/'],
-      sparseCategories,
-      CATEGORY_BRANDS.CARREFOUR,
-      addCategoryFn
-    );
-
-    expect(result).toEqual(OTROS_CATEGORY);
+  test('returns the curated category when the live list has not loaded', () => {
+    const result = resolveProductCategory(['Bebidas/Gaseosas/'], [], CATEGORY_BRANDS.CARREFOUR);
+    expect(result).toMatchObject({ title: 'Bebidas', brand: CATEGORY_BRANDS.CARREFOUR });
   });
 });

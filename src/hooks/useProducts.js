@@ -1,7 +1,7 @@
 // src/hooks/useProducts.js
 import { useState, useEffect } from 'react';
 import * as firebaseService from '../services/firebaseService';
-import { showSuccessToast, showSuccessAlert, showErrorAlert, showConfirmAlert } from '../Notifications/NotificationsServices';
+import { showSuccessToast, showErrorAlert, showConfirmAlert } from '../Notifications/NotificationsServices';
 
 export function useProducts(currentUser, currentListId) {
   const [products, setProducts] = useState([]);
@@ -27,32 +27,37 @@ export function useProducts(currentUser, currentListId) {
     if (!currentUser || !currentListId) return;
     try {
       await firebaseService.addProduct(currentUser.uid, currentListId, productData);
-      showSuccessToast(`¡Producto <strong>"${productData.nombre}"</strong> Añadido!`);
+      showSuccessToast(`Agregaste "${productData.nombre}"`);
     } catch (error) {
       console.error("Error al añadir producto:", error);
-      showErrorAlert('Error', 'No se pudo añadir el producto.');
+      showErrorAlert('No se pudo agregar el producto', 'Revisá tu conexión e intentá de nuevo.');
     }
   };
 
-  const editProduct = async (firebaseId, productData) => {
+  // `silent`: no toast or alert per product, and errors reach the caller —
+  // for bulk edits that report a single result themselves.
+  const editProduct = async (firebaseId, productData, { silent = false } = {}) => {
     if (!currentUser || !currentListId) return;
     try {
       await firebaseService.editProduct(currentUser.uid, currentListId, firebaseId, productData);
-      showSuccessToast('¡Producto Actualizado!');
+      if (!silent) showSuccessToast('Producto actualizado');
     } catch (error) {
+      if (silent) throw error;
       console.error("Error al actualizar producto:", error);
-      showErrorAlert('Error', 'No se pudo actualizar el producto.');
+      showErrorAlert('No se pudo actualizar el producto', 'Revisá tu conexión e intentá de nuevo.');
     }
   };
 
+  // Resolves to whether the product was actually deleted.
   const deleteProduct = async (firebaseId) => {
-    if (!currentUser || !currentListId) return;
+    if (!currentUser || !currentListId) return false;
     try {
       await firebaseService.deleteProduct(currentUser.uid, currentListId, firebaseId);
-      // Success toast is handled in ProductItem's confirmDelete
+      return true;
     } catch (error) {
       console.error("Error al eliminar producto:", error);
-      showErrorAlert('Error', 'No se pudo eliminar el producto.');
+      showErrorAlert('No se pudo eliminar el producto', 'Revisá tu conexión e intentá de nuevo.');
+      return false;
     }
   };
 
@@ -65,14 +70,15 @@ export function useProducts(currentUser, currentListId) {
       }
     } catch (error) {
       console.error("Error al actualizar estado de completado:", error);
+      showErrorAlert('No se pudo marcar el producto', 'Revisá tu conexión e intentá de nuevo.');
     }
   };
 
   const clearAllProducts = async (listName) => {
     if (!currentUser || !currentListId) return;
     const isConfirmed = await showConfirmAlert({
-      title: '¿Estás seguro?',
-      text: `¿Quieres vaciar todos los productos de "${listName}"?`,
+      title: '¿Vaciar la lista?',
+      text: `Se van a eliminar todos los productos de "${listName}". No se puede deshacer.`,
       confirmButtonText: 'Sí, vaciar',
       cancelButtonText: 'Cancelar',
     });
@@ -80,10 +86,10 @@ export function useProducts(currentUser, currentListId) {
     if (isConfirmed) {
       try {
         await firebaseService.clearAllProducts(currentUser.uid, currentListId);
-        showSuccessAlert('¡Lista Vaciada!', 'Todos los productos han sido eliminados.');
+        showSuccessToast('Lista vaciada');
       } catch (error) {
         console.error("Error al vaciar la lista:", error);
-        showErrorAlert('Error', 'No se pudo vaciar la lista.');
+        showErrorAlert('No se pudo vaciar la lista', 'Revisá tu conexión e intentá de nuevo.');
       }
     }
   };
