@@ -3,6 +3,8 @@
 
 .auth-page-container {
   position: relative;
+  /* #root is a centering flex box: without this the background stops at the card. */
+  width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
